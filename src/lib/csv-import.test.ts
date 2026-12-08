@@ -3,6 +3,10 @@ import {
   normalizarValor,
   motivoValorRecusado,
   normalizarData,
+  motivoDataRecusada,
+  perfilarColunaValor,
+  perfilarColunaData,
+  descreverLeitura,
   limparTelefone,
   detectarMapeamentoColunas,
   dataEmFaixaRazoavel,
@@ -598,5 +602,138 @@ describe('removerJaExistentes', () => {
       [{ cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10' }],
     );
     expect(restantes).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Formato decidido pela coluna (PLANEJAMENTO.md §5.3, Fase 1)
+// ---------------------------------------------------------------------------
+
+describe('perfilarColunaValor', () => {
+  it('prova BR por vírgula decimal ou ponto de milhar com vírgula', () => {
+    expect(perfilarColunaValor(['1.500', '2.350,90'])).toEqual({ convencao: 'br', conflito: false });
+    expect(perfilarColunaValor(['1.500', '320,5'])).toEqual({ convencao: 'br', conflito: false });
+    expect(perfilarColunaValor(['1.500', '1.234.567'])).toEqual({ convencao: 'br', conflito: false });
+    expect(perfilarColunaValor(['R$ 1.500', 'R$ 99,90'])).toEqual({ convencao: 'br', conflito: false });
+  });
+
+  it('prova US por ponto decimal ou vírgula de milhar com ponto', () => {
+    expect(perfilarColunaValor(['1.500', '1500.50'])).toEqual({ convencao: 'us', conflito: false });
+    expect(perfilarColunaValor(['1.500', '1,500.00'])).toEqual({ convencao: 'us', conflito: false });
+  });
+
+  it('célula ambígua ou sem separador não prova nada', () => {
+    expect(perfilarColunaValor(['1.500', '2.850', '1500', ''])).toEqual({ convencao: null, conflito: false });
+  });
+
+  it('"1,500" não decide a coluna — já é lido por regra fixa', () => {
+    expect(perfilarColunaValor(['1.500', '1,500'])).toEqual({ convencao: null, conflito: false });
+  });
+
+  it('provas nos dois sentidos são conflito, e conflito não escolhe lado', () => {
+    expect(perfilarColunaValor(['1.500,00', '1500.50'])).toEqual({ convencao: null, conflito: true });
+  });
+
+  it('texto que não é número não vota', () => {
+    expect(perfilarColunaValor(['1.500', 'abc,12', 'n/d'])).toEqual({ convencao: null, conflito: false });
+  });
+});
+
+describe('normalizarValor com a convenção da coluna', () => {
+  it('BR: "1.500" é mil e quinhentos', () => {
+    expect(normalizarValor('1.500', 'br')).toBe(1500);
+    expect(normalizarValor('R$ 2.850', 'br')).toBe(2850);
+  });
+
+  it('US: "1.500" continua recusado — R$ 1,50 com três casas não é dinheiro', () => {
+    expect(normalizarValor('1.500', 'us')).toBeNaN();
+    expect(motivoValorRecusado('1.500', { convencao: 'us', conflito: false })).toContain('ponto como decimal');
+  });
+
+  it('sem convenção, continua recusado', () => {
+    expect(normalizarValor('1.500', null)).toBeNaN();
+  });
+
+  it('a convenção não muda o que já tinha leitura única', () => {
+    for (const c of ['br', 'us', null] as const) {
+      expect(normalizarValor('1.500,00', c)).toBe(1500);
+      expect(normalizarValor('1,500.00', c)).toBe(1500);
+      expect(normalizarValor('1.234.567', c)).toBe(1234567);
+      expect(normalizarValor('1500.50', c)).toBe(1500.5);
+      expect(normalizarValor('1500', c)).toBe(1500);
+    }
+  });
+
+  it('coluna BR recusa "1,500" em vez de gravar mil vezes o valor', () => {
+    expect(normalizarValor('1,500', 'br')).toBeNaN();
+    expect(normalizarValor('1,500', 'us')).toBe(1500);
+    expect(normalizarValor('1,500', null)).toBe(1500);
+  });
+
+  it('o motivo diz o que a coluna provou', () => {
+    expect(motivoValorRecusado('1,500', { convencao: 'br', conflito: false })).toContain('vírgula como decimal');
+    expect(motivoValorRecusado('1.500', { convencao: null, conflito: true })).toContain('mistura');
+    expect(motivoValorRecusado('1.500', { convencao: null, conflito: false })).toContain('1.500,00');
+  });
+});
+
+describe('perfilarColunaData', () => {
+  it('prova dia primeiro quando um dia passa de 12', () => {
+    expect(perfilarColunaData(['03/04/2026', '25/04/2026'])).toEqual({ ordem: 'dmy', provada: true });
+  });
+
+  it('prova mês primeiro quando o segundo número passa de 12', () => {
+    expect(perfilarColunaData(['03/04/2026', '04/25/2026'])).toEqual({ ordem: 'mdy', provada: true });
+  });
+
+  it('sem prova, dia primeiro como sempre foi', () => {
+    expect(perfilarColunaData(['03/04/2026', '2026-04-25', '20260425'])).toEqual({ ordem: 'dmy', provada: false });
+  });
+
+  it('provas nos dois sentidos deixam a ordem indefinida', () => {
+    expect(perfilarColunaData(['25/04/2026', '04/25/2026'])).toEqual({ ordem: 'indefinida', provada: true });
+  });
+
+  it('separadores - e . contam como /', () => {
+    expect(perfilarColunaData(['04-25-2026']).ordem).toBe('mdy');
+    expect(perfilarColunaData(['25.04.2026']).ordem).toBe('dmy');
+  });
+});
+
+describe('normalizarData com a ordem da coluna', () => {
+  it('mdy lê mês primeiro', () => {
+    expect(normalizarData('03/04/2026', 'mdy')).toBe('2026-03-04');
+    expect(normalizarData('10/25/2026', 'mdy')).toBe('2026-10-25');
+  });
+
+  it('dmy (padrão) segue como antes', () => {
+    expect(normalizarData('03/04/2026')).toBe('2026-04-03');
+    expect(normalizarData('10/25/2026')).toBeNull();
+  });
+
+  it('indefinida recusa a célula ambígua e aceita a que tem leitura única', () => {
+    expect(normalizarData('03/04/2026', 'indefinida')).toBeNull();
+    expect(normalizarData('05/05/2026', 'indefinida')).toBe('2026-05-05');
+    expect(normalizarData('25/04/2026', 'indefinida')).toBe('2026-04-25');
+  });
+
+  it('formatos com ano primeiro ignoram a ordem da coluna', () => {
+    expect(normalizarData('2026-04-03', 'mdy')).toBe('2026-04-03');
+    expect(normalizarData('2026/04/03', 'mdy')).toBe('2026-04-03');
+    expect(normalizarData('20260403', 'mdy')).toBe('2026-04-03');
+  });
+
+  it('o motivo separa a data ambígua da data ilegível', () => {
+    expect(motivoDataRecusada('03/04/2026', { ordem: 'indefinida', provada: true })).toContain('ambígua');
+    expect(motivoDataRecusada('ontem', { ordem: 'dmy', provada: false })).toContain('Data inválida');
+  });
+});
+
+describe('descreverLeitura', () => {
+  it('diz a convenção quando provada, e o que acontece quando não', () => {
+    const d = descreverLeitura({ convencao: 'br', conflito: false }, { ordem: 'dmy', provada: false });
+    expect(d.valor).toContain('brasileiro');
+    expect(d.data).toContain('padrão');
+    expect(descreverLeitura({ convencao: null, conflito: false }, { ordem: 'mdy', provada: true }).valor).toContain('recusados');
   });
 });

@@ -52,6 +52,8 @@ interface PreviewResult {
   linhasIgnoradas: LinhaIgnorada[];
   colunasDetectadas: Record<string, string>;
   separadorDetectado: string;
+  /** Como a coluna de valor e a de vencimento foram lidas — decidido pela coluna inteira. */
+  leituraDetectada: { valor: string; data: string };
   breakdown: {
     vencidos: BreakdownGroup;
     preventivos: BreakdownGroup;
@@ -456,6 +458,13 @@ function Previa({
               </li>
             ))}
           </ul>
+          <p className="text-legenda text-texto-suave mt-3 mb-1">Como os números e as datas foram lidos</p>
+          <dl className="text-legenda text-texto grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            <dt className="text-texto-suave">Valor</dt>
+            <dd>{result.leituraDetectada.valor}</dd>
+            <dt className="text-texto-suave">Vencimento</dt>
+            <dd>{result.leituraDetectada.data}</dd>
+          </dl>
         </div>
       </Painel>
 

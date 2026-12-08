@@ -8,6 +8,10 @@ import {
   normalizarValor,
   motivoValorRecusado,
   normalizarData,
+  motivoDataRecusada,
+  perfilarColunaValor,
+  perfilarColunaData,
+  descreverLeitura,
   limparTelefone,
   dataEmFaixaRazoavel,
   validarLinhaRecebida,
@@ -94,6 +98,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // ---- Passo 0: decidir o formato de valor e de data pela COLUNA ----
+  // Uma célula como "1.500" ou "03/04/2026" não decide sozinha; a coluna
+  // inteira às vezes decide (ver lib/csv-import.ts, "Formato decidido por
+  // COLUNA"). A decisão é tomada uma vez, aqui, e aplicada a toda linha — e vai
+  // na resposta para a pessoa ver antes de confirmar.
+  const perfilValor = perfilarColunaValor(rows.map((r) => r[mapping.valor!] ?? ''));
+  const perfilData = perfilarColunaData(rows.map((r) => r[mapping.data_vencimento!] ?? ''));
+
   // ---- Passo 1: parsear e validar cada linha (sem tocar no banco ainda) ----
   const linhasValidas: {
     linha: number;
@@ -126,25 +138,23 @@ export async function POST(request: NextRequest) {
     const telefone = limparTelefone(telefoneRaw);
 
     const valorRaw = row[mapping.valor!]?.trim() ?? '';
-    const valor = normalizarValor(valorRaw);
+    const valor = normalizarValor(valorRaw, perfilValor.convencao);
     if (isNaN(valor) || valor <= 0) {
       // A recusa de um valor ambíguo ("1.500") precisa dizer como resolver —
       // "valor inválido" mandaria procurar erro de digitação onde o problema é
       // a convenção de milhar da planilha inteira (ver csv-import.ts).
-      const motivo = motivoValorRecusado(valorRaw);
+      const motivo = motivoValorRecusado(valorRaw, perfilValor);
       linhasIgnoradas.push({ linha, nome, motivo });
       importErrors.push(`Linha ${linha}: ${motivo}`);
       continue;
     }
 
     const dataRaw = row[mapping.data_vencimento!]?.trim() ?? '';
-    const dataVencimento = normalizarData(dataRaw);
+    const dataVencimento = normalizarData(dataRaw, perfilData.ordem);
     if (!dataVencimento) {
-      linhasIgnoradas.push({ linha, nome, motivo: `Data inválida — "${dataRaw}"` });
-      importErrors.push(
-        `Linha ${linha}: data inválida — "${dataRaw}". ` +
-        `Aceitos: DD/MM/AAAA, AAAA-MM-DD, DD-MM-AAAA, DD.MM.AAAA, AAAA/MM/DD, AAAAMMDD`,
-      );
+      const motivo = motivoDataRecusada(dataRaw, perfilData);
+      linhasIgnoradas.push({ linha, nome, motivo });
+      importErrors.push(`Linha ${linha}: ${motivo}`);
       continue;
     }
     if (!dataEmFaixaRazoavel(dataVencimento)) {
@@ -287,6 +297,7 @@ export async function POST(request: NextRequest) {
     linhasIgnoradas,
     colunasDetectadas,
     separadorDetectado: delimiterLabel,
+    leituraDetectada: descreverLeitura(perfilValor, perfilData),
     breakdown,
     totalValor,
     linhasValidas: linhasParaImportar, // usado pelo /confirmar — nada foi gravado ainda
