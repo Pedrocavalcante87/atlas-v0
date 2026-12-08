@@ -4,7 +4,7 @@
 -- O app não usa Supabase Auth (o login é uma senha compartilhada via cookie),
 -- então não criamos políticas baseadas em auth.uid(). Em vez disso:
 --
---   1. Habilitamos RLS nas 3 tabelas SEM nenhuma política — isso bloqueia
+--   1. Habilitamos RLS em todas as tabelas SEM nenhuma política — isso bloqueia
 --      completamente qualquer acesso via chave anônima (a que fica visível
 --      no navegador). Por padrão, RLS habilitado + zero políticas = acesso
 --      negado para as roles "anon" e "authenticated".
@@ -21,3 +21,8 @@
 alter table clientes   enable row level security;
 alter table titulos    enable row level security;
 alter table interacoes enable row level security;
+
+-- Lote de importação (migration-03). As linhas encenadas têm nome e telefone:
+-- sem RLS, ficariam legíveis pela chave anônima.
+alter table importacoes       enable row level security;
+alter table importacao_linhas enable row level security;

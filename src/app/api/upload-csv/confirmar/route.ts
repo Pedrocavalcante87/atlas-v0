@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { gravar, lerPaginado } from '@/lib/supabase-io';
+import { gravar, ler, lerPaginado } from '@/lib/supabase-io';
 import {
   validarLinhaRecebida,
   clientesParaUpsert,
@@ -11,8 +11,16 @@ import {
   type TituloParaInserir,
 } from '@/lib/csv-import';
 import { gravarLoteDeTitulos, type Portas } from '@/lib/importacao';
-
-const MAX_LINHAS = 20_000;
+import {
+  idDoLote,
+  motivoLoteIndisponivel,
+  paraLinhaRecebida,
+  faltaMigrationDoLote,
+  MENSAGEM_FALTA_MIGRATION,
+  STATUS_CONFIRMAVEIS,
+  type LinhaEncenada,
+  type StatusDoLote,
+} from '@/lib/lote-importacao';
 
 // Lotes. Os dois primeiros limites são de tamanho de corpo/URL, não de banco:
 // os ids de cliente do filtro `.in(...)` viajam na query string, então um lote
@@ -23,13 +31,18 @@ const LOTE_IDS_EM_FILTRO = 100;
 const LOTE_INSERT_TITULOS = 500;
 
 // ---------------------------------------------------------------------------
-// Confirma uma importação já revisada em /api/upload-csv (prévia). Recebe as
-// linhas que o BROWSER devolveu da prévia — ou seja, dado que não é confiável
-// por si só: um POST autenticado montado manualmente (fora da UI) poderia
-// tentar gravar qualquer coisa nesse body. Por isso cada linha é revalidada
-// estruturalmente aqui (validarLinhaRecebida), com as mesmas regras de forma
-// e faixa da prévia — não apenas "é um array não vazio" (ver ARCHITECTURE.md
-// §9).
+// Confirma uma importação já revisada em /api/upload-csv (prévia). Recebe só o
+// ID DO LOTE que a prévia gravou (supabase/migration-03) e lê as linhas do
+// banco. Até 2026-12-08 recebia as próprias linhas de volta do navegador, o que
+// fazia o servidor gravar o que o navegador mandasse; agora o navegador só
+// escolhe QUAL lote confirmar. Cada linha continua sendo revalidada aqui
+// (validarLinhaRecebida) — a regra é uma só nas duas pontas, mesmo quando a
+// fonte é o próprio banco.
+//
+// Confirmar duas vezes não grava duas vezes: o lote é "reservado" com uma
+// troca de status condicional (só sai de 'previa' ou 'interrompida'), que o
+// Postgres faz de forma atômica. Quem não consegue a reserva recebe 409 com o
+// motivo. E todo título gravado leva `importacao_id` e `importacao_linha`.
 //
 // Também refaz a checagem de duplicata por segurança — dado pode ter mudado
 // entre a prévia e a confirmação (ex: usuário deixou a prévia aberta e
@@ -103,7 +116,7 @@ function responder(parcial: Omit<Relatorio, 'message'>): NextResponse {
  * uma única linha bate no índice único. Quem trata isso é
  * `lib/importacao.ts::gravarLoteDeTitulos`.
  */
-async function inserirLote(lote: TituloParaInserir[]) {
+async function inserirLote(importacaoId: string, lote: TituloParaInserir[]) {
   return gravar<{ id: string }[]>(
     (sinal) =>
       supabase
@@ -114,6 +127,8 @@ async function inserirLote(lote: TituloParaInserir[]) {
             valor: t.valor,
             data_vencimento: t.data_vencimento,
             status: 'aberto',
+            importacao_id: importacaoId,
+            importacao_linha: t.linha,
           })),
         )
         .select('id')
@@ -145,47 +160,162 @@ async function titulosAbertosDe(clienteIds: string[]): Promise<TituloExistente[]
  * com dublês — ela já produziu dois defeitos que só apareceram na reprodução
  * manual, e agora está alcançável por teste.
  */
-const portas: Portas = {
-  inserir: inserirLote,
-  lerExistentes: titulosAbertosDe,
-};
+function portasDoLote(importacaoId: string): Portas {
+  return {
+    inserir: (lote) => inserirLote(importacaoId, lote),
+    lerExistentes: titulosAbertosDe,
+  };
+}
+
+/**
+ * Fecha o lote no estado em que a confirmação terminou. Confirmado, as linhas
+ * encenadas saem — o que importa delas já está em `clientes` e `titulos`, com a
+ * origem. Interrompido, elas ficam, para que confirmar de novo retome.
+ *
+ * Falhar aqui não muda o que foi gravado e não pode virar erro de importação:
+ * só fica registrado no log. O pior caso é um lote preso em 'confirmando', que
+ * recusa nova confirmação com uma mensagem que manda reimportar — e
+ * reimportar é idempotente.
+ */
+async function encerrarLote(importacaoId: string, status: 'confirmada' | 'interrompida') {
+  const r = await gravar(
+    (sinal) =>
+      supabase
+        .from('importacoes')
+        .update(
+          status === 'confirmada'
+            ? { status, confirmada_em: new Date().toISOString() }
+            : { status },
+        )
+        .eq('id', importacaoId)
+        .abortSignal(sinal),
+    `lote ${status}`,
+  );
+  if (!r.ok) {
+    console.error(`[confirmar] não foi possível marcar o lote ${importacaoId} como ${status}:`, r.detalhe);
+    return;
+  }
+  if (status === 'confirmada') {
+    const limpeza = await gravar(
+      (sinal) =>
+        supabase.from('importacao_linhas').delete().eq('importacao_id', importacaoId).abortSignal(sinal),
+      'remoção das linhas encenadas',
+    );
+    if (!limpeza.ok) {
+      console.error(`[confirmar] linhas encenadas do lote ${importacaoId} não foram removidas:`, limpeza.detalhe);
+    }
+  }
+}
+
+function respostaDeFalhaDoBanco(r: { indisponivel: boolean; codigo: string }, oQue: string) {
+  if (faltaMigrationDoLote(r.codigo)) {
+    return NextResponse.json({ error: MENSAGEM_FALTA_MIGRATION }, { status: 500 });
+  }
+  return NextResponse.json(
+    {
+      error: r.indisponivel
+        ? `Não foi possível ${oQue}: o banco de dados não respondeu. Nada foi gravado; tente de novo.`
+        : `O banco de dados recusou ${oQue}. Nada foi gravado.`,
+    },
+    { status: r.indisponivel ? 503 : 500 },
+  );
+}
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
-  const linhasRecebidas = body?.linhas;
+  const importacaoId = idDoLote(body);
 
-  if (!linhasRecebidas || !Array.isArray(linhasRecebidas) || linhasRecebidas.length === 0) {
-    return NextResponse.json({ error: 'Nenhuma linha para importar.' }, { status: 400 });
-  }
-
-  if (linhasRecebidas.length > MAX_LINHAS) {
+  if (!importacaoId) {
+    // Uma aba aberta antes desta mudança ainda manda `{ linhas: [...] }`.
+    const abaAntiga = Array.isArray(body?.linhas);
     return NextResponse.json(
-      { error: `Excede o limite de ${MAX_LINHAS} linhas por importação.` },
+      {
+        error: abaAntiga
+          ? 'Esta página está desatualizada. Recarregue e analise o arquivo de novo — nada foi gravado.'
+          : 'Nenhuma importação indicada para confirmar.',
+      },
       { status: 400 },
     );
   }
 
+  // ---- Passo 0: reservar o lote (atômico no Postgres) ----
+  const reserva = await gravar<{ id: string }[]>(
+    (sinal) =>
+      supabase
+        .from('importacoes')
+        .update({ status: 'confirmando' })
+        .eq('id', importacaoId)
+        .in('status', STATUS_CONFIRMAVEIS)
+        .select('id')
+        .abortSignal(sinal),
+    'reserva do lote para confirmação',
+  );
+  if (!reserva.ok) return respostaDeFalhaDoBanco(reserva, 'iniciar a confirmação');
+
+  if ((reserva.data ?? []).length === 0) {
+    // Ninguém foi reservado: o estado atual do lote diz por quê.
+    let status: StatusDoLote | null;
+    try {
+      const atual = await ler<{ status: StatusDoLote }[]>(
+        (sinal) => supabase.from('importacoes').select('status').eq('id', importacaoId).abortSignal(sinal),
+        'estado do lote',
+      );
+      status = atual.data[0]?.status ?? null;
+    } catch {
+      return NextResponse.json(
+        { error: 'Não foi possível verificar esta importação: o banco de dados não respondeu. Tente de novo.' },
+        { status: 503 },
+      );
+    }
+    const motivo = motivoLoteIndisponivel(status);
+    return NextResponse.json({ error: motivo.mensagem }, { status: motivo.http });
+  }
+
+  // ---- Passo 0b: ler as linhas do lote ----
+  let encenadas: LinhaEncenada[];
+  try {
+    encenadas = await lerPaginado<LinhaEncenada>((sinal, apos, limite) => {
+      const base = supabase
+        .from('importacao_linhas')
+        .select('id, linha, nome, telefone, valor, data_vencimento', { count: 'exact' })
+        .eq('importacao_id', importacaoId);
+      return (apos ? base.gt('id', apos) : base).order('id').limit(limite).abortSignal(sinal);
+    }, 'linhas do lote');
+  } catch {
+    await encerrarLote(importacaoId, 'interrompida');
+    return NextResponse.json(
+      {
+        error:
+          'Não foi possível ler as linhas desta importação: o banco de dados não respondeu. ' +
+          'Nada foi gravado; confirme de novo em instantes.',
+      },
+      { status: 503 },
+    );
+  }
+
+  // Paginação é por id (aleatório); o relatório e a gravação seguem a ordem do arquivo.
+  encenadas.sort((a, b) => a.linha - b.linha);
+
   const linhas: LinhaImportacao[] = [];
   const rejeicoes: string[] = [];
-  for (const raw of linhasRecebidas) {
+  for (const raw of encenadas.map(paraLinhaRecebida)) {
     const validada = validarLinhaRecebida(raw);
     if (validada.ok) {
       linhas.push(validada.linha);
     } else {
-      // A prévia aplica exatamente esta mesma validação antes de contar a linha
-      // como "pronta pra importar", então chegar aqui significa que o payload
-      // não veio da prévia. Reportar o motivo, não só o número.
-      const numero = typeof raw?.linha === 'number' ? `Linha ${raw.linha}` : 'Linha desconhecida';
-      rejeicoes.push(`${numero}: ${validada.motivo}`);
+      // A prévia só encena linha que passou nesta mesma validação, então
+      // chegar aqui indica dado alterado no banco entre as duas pontas.
+      rejeicoes.push(`Linha ${raw.linha}: ${validada.motivo}`);
     }
   }
 
   if (linhas.length === 0) {
+    await encerrarLote(importacaoId, 'interrompida');
     return NextResponse.json(
       {
         error:
-          'Nenhuma linha passou na revalidação — os dados recebidos não têm o formato esperado.\n\n' +
-          rejeicoes.join('\n'),
+          'Esta importação não tem nenhuma linha que possa ser gravada. Analise o arquivo de novo.' +
+          (rejeicoes.length > 0 ? '\n\n' + rejeicoes.join('\n') : ''),
       },
       { status: 400 },
     );
@@ -213,6 +343,7 @@ export async function POST(request: NextRequest) {
       // aqui é melhor do que seguir gravando pela metade: nada foi escrito
       // ainda em `titulos`, então o banco continua consistente.
       errors.push(`Erro ao salvar clientes — ${r.mensagem}`);
+      await encerrarLote(importacaoId, 'interrompida');
       return responder({
         resultado: r.indisponivel ? 'indisponivel' : 'parcial',
         count: 0,
@@ -239,6 +370,7 @@ export async function POST(request: NextRequest) {
       'Não foi possível verificar quais títulos já existem. A importação foi interrompida ' +
       'para não criar cobranças duplicadas.',
     );
+    await encerrarLote(importacaoId, 'interrompida');
     return responder({
       resultado: 'indisponivel',
       count: 0,
@@ -260,6 +392,8 @@ export async function POST(request: NextRequest) {
   let duplicatasDeCorrida = 0;
   let indisponivel = false;
 
+  const portas = portasDoLote(importacaoId);
+  let interrompida = false;
   for (const lote of emLotes(plano.aInserir, LOTE_INSERT_TITULOS)) {
     const r = await gravarLoteDeTitulos(lote, portas);
     count += r.gravados;
@@ -277,6 +411,7 @@ export async function POST(request: NextRequest) {
         `A importação foi interrompida aqui.`,
       );
       indisponivel = r.falha.indisponivel;
+      interrompida = true;
       break;
     }
   }
@@ -289,6 +424,10 @@ export async function POST(request: NextRequest) {
   // Linhas sem cliente também não foram gravadas — contá-las aqui evita que o
   // relatório feche uma conta que não fecha na realidade.
   const naoGravadas = plano.aInserir.length - count - duplicatasDeCorrida + plano.semCliente.length;
+
+  // Linha sem cliente ou lote de títulos que parou no meio: o lote fica
+  // 'interrompida', e confirmar de novo retoma — o que já entrou vira duplicata.
+  await encerrarLote(importacaoId, interrompida || plano.semCliente.length > 0 ? 'interrompida' : 'confirmada');
 
   return responder({
     resultado: indisponivel ? 'indisponivel' : errors.length > 0 ? 'parcial' : 'completo',
