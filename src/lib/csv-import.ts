@@ -63,8 +63,156 @@ export function detectarMapeamentoColunas(
   return { mapping, headerNorm };
 }
 
-export function normalizarValor(raw: string): number {
-  let s = raw.trim().replace(/^R\$\s*/, '').replace(/^\$\s*/, '').trim();
+// ---------------------------------------------------------------------------
+// Formato decidido por COLUNA, não por célula (PLANEJAMENTO.md §5.3)
+//
+// `"1.500"` sozinho não diz se é mil e quinhentos (BR) ou um e meio (US), e
+// `03/04/2026` sozinho não diz se é 3 de abril ou 4 de março. Mas a planilha
+// quase nunca é só isso: o mesmo ERP que exporta `1.500` exporta `2.350,90` na
+// linha de baixo, e o mesmo arquivo que tem `03/04/2026` tem `25/04/2026`.
+//
+// As funções abaixo olham a coluna inteira e só declaram uma convenção quando
+// há PROVA — uma célula que só tem uma leitura possível. Três regras:
+//   1. Célula ambígua nunca é prova de nada (não vota).
+//   2. Prova nos dois sentidos na mesma coluna é conflito: o arquivo mistura
+//      formatos, e nesse caso nenhuma célula ambígua é aceita — escolher um
+//      lado seria adivinhar com um passo a mais.
+//   3. Sem prova nenhuma, nada muda em relação a antes: valor ambíguo é
+//      recusado com motivo, e data segue o padrão DD/MM que sempre seguiu.
+//   4. Para valor, a prova só destrava a leitura de MILHAR (`1.500` = 1500
+//      numa coluna BR; `1,500` = 1500 numa coluna US, como já era). A leitura
+//      de três casas decimais nunca é aceita — ver `normalizarValor`.
+//
+// Ficam aqui, puras, porque é aqui que mora a regra que, se errar, grava
+// dinheiro errado — e é aqui que os testes alcançam.
+// ---------------------------------------------------------------------------
+
+/** `br` = ponto é milhar e vírgula é decimal (1.500,00); `us` = o contrário (1,500.00). */
+export type ConvencaoNumerica = 'br' | 'us';
+
+export interface PerfilDeValor {
+  /** Convenção provada pela coluna; `null` se não há prova ou se há conflito. */
+  convencao: ConvencaoNumerica | null;
+  /** Há células provando BR e células provando US na mesma coluna. */
+  conflito: boolean;
+}
+
+function semMoeda(raw: string): string {
+  return raw.trim().replace(/^R\$\s*/, '').replace(/^\$\s*/, '').trim();
+}
+
+/**
+ * Que convenção UMA célula prova, se prova alguma.
+ *
+ * Só conta o que tem uma única leitura:
+ *   - ponto e vírgula juntos: o último separador é o decimal (`1.500,00` → br,
+ *     `1,500.00` → us);
+ *   - vírgula seguida de 1 ou 2 dígitos (`1500,5`) → br: vírgula decimal;
+ *   - um ponto seguido de 1, 2 ou 4+ dígitos (`1500.50`) → us: ponto decimal;
+ *   - dois ou mais pontos em grupos de três (`1.234.567`) → br: ponto de milhar.
+ *
+ * Não contam: `1.500` (o próprio caso ambíguo), `1500` (sem separador) e
+ * `1,500` — vírgula com três dígitos, que `normalizarValor` lê como milhar desde
+ * antes desta mudança. Usá-la como prova de US faria uma célula que já é
+ * interpretada por regra fixa decidir a coluna inteira.
+ */
+function convencaoProvadaPelaCelula(raw: string): ConvencaoNumerica | null {
+  const s = semMoeda(raw);
+  if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return null;
+
+  const temPonto = s.includes('.');
+  const temVirgula = s.includes(',');
+
+  if (temPonto && temVirgula) {
+    return s.lastIndexOf(',') > s.lastIndexOf('.') ? 'br' : 'us';
+  }
+  if (temVirgula) {
+    const partes = s.split(',');
+    return partes.length === 2 && /^\d{1,2}$/.test(partes[1]) ? 'br' : null;
+  }
+  if (temPonto) {
+    const grupos = s.split('.').slice(1);
+    if (grupos.length === 1) return /^\d{3}$/.test(grupos[0]) ? null : 'us';
+    return grupos.every((g) => /^\d{3}$/.test(g)) ? 'br' : null;
+  }
+  return null;
+}
+
+/** Decide a convenção numérica da coluna de valor a partir de todas as células dela. */
+export function perfilarColunaValor(celulas: string[]): PerfilDeValor {
+  let br = false;
+  let us = false;
+  for (const c of celulas) {
+    const prova = convencaoProvadaPelaCelula(c);
+    if (prova === 'br') br = true;
+    else if (prova === 'us') us = true;
+  }
+  if (br && us) return { convencao: null, conflito: true };
+  return { convencao: br ? 'br' : us ? 'us' : null, conflito: false };
+}
+
+/**
+ * Ordem de dia e mês nos formatos em que ela não está escrita no próprio texto
+ * (`DD/MM/AAAA`, `DD-MM-AAAA`, `DD.MM.AAAA` e seus espelhos americanos).
+ *   - `dmy`: dia primeiro (padrão brasileiro, e o comportamento de sempre);
+ *   - `mdy`: mês primeiro (exportação americana);
+ *   - `indefinida`: a coluna prova as duas — célula ambígua é recusada.
+ */
+export type OrdemDeData = 'dmy' | 'mdy' | 'indefinida';
+
+export interface PerfilDeData {
+  ordem: OrdemDeData;
+  /** A ordem veio de prova na coluna (e não do padrão por falta de prova). */
+  provada: boolean;
+}
+
+const DATA_COM_DIA_E_MES = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/;
+
+/** Decide a ordem dia/mês da coluna de vencimento a partir de todas as células dela. */
+export function perfilarColunaData(celulas: string[]): PerfilDeData {
+  let dmy = false;
+  let mdy = false;
+  for (const c of celulas) {
+    const m = DATA_COM_DIA_E_MES.exec(c.trim());
+    if (!m) continue;
+    const a = Number(m[1]);
+    const b = Number(m[3]);
+    // Só prova quem tem um lado que não pode ser mês.
+    if (a > 12 && a <= 31 && b >= 1 && b <= 12) dmy = true;
+    else if (b > 12 && b <= 31 && a >= 1 && a <= 12) mdy = true;
+  }
+  if (dmy && mdy) return { ordem: 'indefinida', provada: true };
+  if (mdy) return { ordem: 'mdy', provada: true };
+  return { ordem: 'dmy', provada: dmy };
+}
+
+/**
+ * Como a prévia descreve, em português, o que a coluna provou. Mostrado na tela
+ * antes de confirmar: a decisão por coluna é uma interpretação, e interpretação
+ * só é aceitável com alguém vendo o que entendemos do arquivo antes de gravar
+ * (PLANEJAMENTO.md §4.2, item 4).
+ */
+export function descreverLeitura(valor: PerfilDeValor, data: PerfilDeData): { valor: string; data: string } {
+  const textoValor = valor.conflito
+    ? 'a coluna mistura 1.500,00 e 1,500.00 — valores como "1.500" serão recusados'
+    : valor.convencao === 'br'
+      ? 'padrão brasileiro (1.500,00) — "1.500" lido como mil e quinhentos'
+      : valor.convencao === 'us'
+        ? 'ponto como decimal (1500.00) — valores como "1.500" serão recusados'
+        : 'sem separador que decida — valores como "1.500" serão recusados';
+  const textoData =
+    data.ordem === 'indefinida'
+      ? 'a coluna mistura DD/MM e MM/DD — datas como 03/04 serão recusadas'
+      : data.ordem === 'mdy'
+        ? 'mês primeiro (MM/DD/AAAA), provado pela coluna'
+        : data.provada
+          ? 'dia primeiro (DD/MM/AAAA), provado pela coluna'
+          : 'dia primeiro (DD/MM/AAAA), padrão — nenhuma data da coluna prova o contrário';
+  return { valor: textoValor, data: textoData };
+}
+
+export function normalizarValor(raw: string, convencao: ConvencaoNumerica | null = null): number {
+  let s = semMoeda(raw);
 
   const temPonto = s.includes('.');
   const temVirgula = s.includes(',');
@@ -82,6 +230,11 @@ export function normalizarValor(raw: string): number {
     const aposVirgula = s.slice(posVirgula + 1);
     if (aposVirgula.length <= 2) {
       s = s.replace(',', '.');
+    } else if (convencao === 'br') {
+      // `1,500` é lido como milhar por regra fixa — mas numa coluna que PROVOU
+      // vírgula decimal, isso seria gravar mil vezes o que a planilha diz
+      // (1,500 em BR é um e meio). A coluna contradiz a regra; recusamos.
+      return NaN;
     } else {
       s = s.replace(/,/g, '');
     }
@@ -116,9 +269,14 @@ export function normalizarValor(raw: string): number {
       // que não parseia vira linha rejeitada com motivo (PLANEJAMENTO.md §9,
       // barreira #5). Quem explica o porquê ao usuário é `motivoValorRecusado`.
       //
-      // Isto NÃO antecipa a Fase 1: não escolhe convenção nenhuma. Quando o
-      // formato passar a ser decidido por coluna, estas linhas voltam a ser
-      // aceitas — com o valor certo.
+      // A única coisa que desempata é a COLUNA (`perfilarColunaValor`). E ela
+      // só desempata num sentido: se a coluna prova ponto de MILHAR (BR), a
+      // célula é mil e quinhentos. Se prova ponto DECIMAL (US), a leitura que
+      // sobra é R$ 1,50 escrito com três casas — dinheiro não se escreve assim,
+      // e o caso real é o oposto: ERP que exporta `2850.00` cru e uma célula
+      // digitada à mão como `1.500` querendo dizer mil e quinhentos. Aceitar
+      // ali seria reintroduzir exatamente o R$ 1,50 calado. Segue recusada.
+      if (convencao === 'br') return parseFloat(s.replace('.', ''));
       return NaN;
     }
     // Um ponto com um, dois ou 4+ dígitos (`1500.00`, `1500.5`) é decimal sem
@@ -160,9 +318,33 @@ function montarDataISO(dia: string, mes: string, ano: string): string | null {
  * que não diz como sair dela é quase tão ruim quanto o valor errado que ela
  * veio evitar.
  */
-export function motivoValorRecusado(raw: string): string {
-  const s = raw.trim().replace(/^R\$\s*/, '').replace(/^\$\s*/, '').trim();
+export function motivoValorRecusado(raw: string, perfil?: PerfilDeValor): string {
+  const s = semMoeda(raw);
   const grupos = s.includes(',') ? [] : s.split('.').slice(1);
+
+  if (perfil?.convencao === 'br' && /^\d+,\d{3,}$/.test(s)) {
+    return (
+      `Valor ambíguo — "${raw.trim()}": esta coluna usa vírgula como decimal, ` +
+      `então seria R$ ${s}, com três casas. Confira a célula na planilha.`
+    );
+  }
+
+  if (grupos.length === 1 && /^\d{3}$/.test(grupos[0]) && perfil?.convencao === 'us') {
+    return (
+      `Valor ambíguo — "${raw.trim()}": esta coluna usa ponto como decimal, então ` +
+      `seria R$ ${parseFloat(s).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ` +
+      `escrito com três casas — improvável para dinheiro. Se for mil e quinhentos, ` +
+      `escreva "${s.replace('.', '')}" ou "${s.replace('.', '')}.00".`
+    );
+  }
+
+  if (grupos.length === 1 && /^\d{3}$/.test(grupos[0]) && perfil?.conflito) {
+    return (
+      `Valor ambíguo — "${raw.trim()}": a coluna de valor mistura o padrão ` +
+      `brasileiro (1.500,00) e o americano (1,500.00), então ela não decide. ` +
+      `Padronize a coluna na planilha e importe de novo.`
+    );
+  }
 
   if (grupos.length === 1 && /^\d{3}$/.test(grupos[0])) {
     // As duas leituras, escritas como o usuário as veria na tela. A decimal é
@@ -192,29 +374,26 @@ export function motivoValorRecusado(raw: string): string {
   return `Valor inválido — "${raw.trim()}"`;
 }
 
-export function normalizarData(raw: string): string | null {
+export function normalizarData(raw: string, ordem: OrdemDeData = 'dmy'): string | null {
   const s = raw.trim();
+
+  // Dia e mês sem ordem escrita no texto: quem decide é a coluna
+  // (`perfilarColunaData`). Sem prova, dia primeiro — o comportamento de sempre.
+  const dm = DATA_COM_DIA_E_MES.exec(s);
+  if (dm) {
+    const [, a, , b, y] = dm;
+    if (ordem === 'mdy') return montarDataISO(b, a, y);
+    if (ordem === 'indefinida' && Number(a) <= 12 && Number(b) <= 12 && Number(a) !== Number(b)) {
+      return null;
+    }
+    return montarDataISO(a, b, y);
+  }
 
   // Ano primeiro: dia e mês estão em posição conhecida, mas ainda precisam
   // existir — "2026-25-10" chegava até aqui e era devolvido como se fosse
   // válido, só porque tinha o formato certo.
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
     const [y, m, d] = s.split('-');
-    return montarDataISO(d, m, y);
-  }
-
-  if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s)) {
-    const [d, m, y] = s.split('/');
-    return montarDataISO(d, m, y);
-  }
-
-  if (/^\d{1,2}-\d{1,2}-\d{4}$/.test(s)) {
-    const [d, m, y] = s.split('-');
-    return montarDataISO(d, m, y);
-  }
-
-  if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(s)) {
-    const [d, m, y] = s.split('.');
     return montarDataISO(d, m, y);
   }
 
@@ -228,6 +407,27 @@ export function normalizarData(raw: string): string | null {
   }
 
   return null;
+}
+
+/**
+ * Por que este texto de data foi recusado. Separa o caso em que a data é
+ * legível mas a coluna não deixa decidir a ordem — dizer só "data inválida"
+ * mandaria procurar erro de digitação numa célula que está certa.
+ */
+export function motivoDataRecusada(raw: string, perfil?: PerfilDeData): string {
+  const dm = DATA_COM_DIA_E_MES.exec(raw.trim());
+  if (dm && perfil?.ordem === 'indefinida' && Number(dm[1]) <= 12 && Number(dm[3]) <= 12) {
+    return (
+      `Data ambígua — "${raw.trim()}": a coluna de vencimento tem datas com o dia ` +
+      `primeiro e outras com o mês primeiro, então ela não decide. Padronize a ` +
+      `coluna na planilha e importe de novo.`
+    );
+  }
+  const formatos =
+    perfil?.ordem === 'mdy'
+      ? 'MM/DD/AAAA (como o resto da coluna), AAAA-MM-DD, AAAAMMDD'
+      : 'DD/MM/AAAA, AAAA-MM-DD, DD-MM-AAAA, DD.MM.AAAA, AAAA/MM/DD, AAAAMMDD';
+  return `Data inválida — "${raw.trim()}". Aceitos: ${formatos}`;
 }
 
 /**

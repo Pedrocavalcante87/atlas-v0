@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 246 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 269 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 246 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 269 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -211,8 +211,12 @@ antes de reimportar.
 >
 > Isso é deliberado. Antes o sistema assumia decimal e gravava **R$ 1,50 no lugar de R$ 1.500**,
 > sem avisar. Uma cobrança recusada e visível é melhor que uma cobrança errada e silenciosa.
-> Decidir o formato automaticamente, olhando a coluna inteira, está planejado
-> ([PLANEJAMENTO.md](PLANEJAMENTO.md) §5.3).
+>
+> **A coluna inteira desempata.** Se outra célula da mesma coluna prova o padrão brasileiro
+> (`2.350,90`, `1.234.567`), `1.500` é lido como mil e quinhentos. Se a coluna usa ponto como
+> decimal (`2850.00`), `1.500` continua recusado — R$ 1,50 escrito com três casas não é como se
+> escreve dinheiro. Se a coluna mistura os dois padrões, nada é decidido. A prévia mostra, antes
+> de confirmar, como a coluna foi lida.
 
 **Formatos aceitos para a data:**
 
@@ -225,11 +229,12 @@ antes de reimportar.
 | AAAA/MM/DD | `2026/08/15` |
 | AAAAMMDD (compacto) | `20260815` |
 
-> ⚠️ **Data no formato americano (MM/DD/AAAA) não é aceita.** O dia vem primeiro. Uma linha como
-> `10/25/2026` é recusada com "data inválida", porque não existe mês 25. Mas atenção ao caso que o
-> sistema **não** consegue detectar: quando dia e mês são ambos 12 ou menos — `03/04/2026` — a
-> data entra como **3 de abril**, não 4 de março, sem nenhum aviso. Se a planilha veio de um
-> sistema em inglês, converta as datas antes de importar.
+> ⚠️ **A ordem dia/mês é decidida pela coluna.** Se alguma data da coluna só faz sentido com o mês
+> primeiro (`10/25/2026`), a coluna inteira é lida como MM/DD/AAAA e `03/04/2026` vira 4 de março.
+> Se alguma só faz sentido com o dia primeiro (`25/10/2026`), é DD/MM. Se há as duas, as datas
+> ambíguas são recusadas. **Se nenhuma data da coluna prova a ordem** — todas com dia e mês até 12
+> —, vale o dia primeiro, e a prévia avisa que foi por padrão. Esse é o caso que ainda exige olhar
+> a tela antes de confirmar.
 
 **Outras regras de validação de linha:** nome não pode estar em branco; telefone precisa ter de 10
 a 15 dígitos depois de limpo (o DDI brasileiro é acrescentado quando falta); valor precisa ser
@@ -426,7 +431,7 @@ uma cobrança nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 246 casos em 11 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 269 casos em 11 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -532,7 +537,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 11 arquivos, 246 casos — deve passar em ~2s
+npm run test        # 11 arquivos, 269 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -542,7 +547,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  11 passed (11)
-      Tests  246 passed (246)
+      Tests  269 passed (269)
 ```
 
 ### 1. Testes automatizados
@@ -615,8 +620,11 @@ Para testar a **recusa de valor ambíguo**, acrescente esta linha ao `teste_vare
 CLIENTE AMBIGUO;;11999990099;Rua Teste 1;1.500;10/12/2026;;João
 ```
 
-Ela deve aparecer como **ignorada**, com a explicação de que `1.500` pode ser mil e quinhentos ou
-um e cinquenta, e as duas formas de resolver.
+Ela deve aparecer como **ignorada**. Como o `teste_varejo.csv` mistura `R$ 3.200,00` com `450.50` e
+`3200.00` na mesma coluna, a explicação é que a coluna mistura os dois padrões e por isso não
+decide. O painel **Arquivo** diz o mesmo em "Como os números e as datas foram lidos". Para ver a
+coluna decidir, troque `450.50` por `450,50` e `3200.00` por `3200,00`: a linha passa a entrar como
+R$ 1.500,00.
 
 ### 3. Roteiro manual
 
@@ -929,8 +937,9 @@ está nos comentários de cabeçalho desses arquivos e em [ARCHITECTURE.md](ARCH
   exibidas. Correto enquanto o servidor rodar no fuso da empresa; num servidor em UTC, entre 21h e
   meia-noite de Brasília o sistema já estaria no dia seguinte.
 - Não há tema escuro. Os tokens de cor já estão organizados para recebê-lo.
-- Data ambígua entre DD/MM e MM/DD (`03/04/2026`) entra sem aviso como DD/MM. Decidir olhando a
-  coluna inteira está planejado ([PLANEJAMENTO.md](PLANEJAMENTO.md) §5.3).
+- Data ambígua entre DD/MM e MM/DD (`03/04/2026`) entra como DD/MM quando **nenhuma** data da
+  coluna prova a ordem. A prévia mostra que a leitura foi por padrão, mas não pede confirmação
+  específica para isso ([PLANEJAMENTO.md](PLANEJAMENTO.md) §5.3).
 
 **Sobre a métrica de receita recuperada:**
 

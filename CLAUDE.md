@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 246 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 269 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 246 casos, todos em src/lib/
+npm run test    # vitest — 269 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 246 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 269 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `sessao.ts` (assinatura, expiração e recusa de
@@ -434,15 +434,27 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   (um ponto, exatamente três dígitos) porque mil-e-quinhentos e um-e-cinquenta são leituras
   igualmente válidas. Antes assumia decimal e gravava R$ 1,50 no lugar de R$ 1.500, calado.
   **Não "conserte" isso escolhendo a convenção BR** — consertaria o arquivo brasileiro e passaria
-  a cobrar 1000x a mais de quem exporta em US. A saída certa é decidir por coluna (Fase 1). Quem
-  transforma a recusa em mensagem acionável é `motivoValorRecusado`, usada por
-  `api/upload-csv/route.ts`. Casos com leitura única continuam aceitos: `1.234.567` = milhar,
-  `1500.00` = decimal.
+  a cobrar 1000x a mais de quem exporta em US. Quem desempata é a **coluna**
+  (`perfilarColunaValor`, desde 2026-12-08): se alguma célula prova ponto de milhar (`2.350,90`,
+  `1.234.567`), `"1.500"` vira 1500 nas linhas daquele arquivo. A prova de ponto **decimal**
+  (`2850.00`) **não** destrava a leitura de R$ 1,50 — três casas decimais não é dinheiro, e o caso
+  real é ERP que exporta `2850.00` cru com uma célula digitada à mão como `1.500`. Simétrico: numa
+  coluna provada BR, `"1,500"` (que a regra fixa lê como 1500) é recusado. Coluna com prova nos
+  dois sentidos não decide nada. Quem transforma a recusa em mensagem acionável é
+  `motivoValorRecusado(raw, perfil)`. Casos com leitura única continuam aceitos: `1.234.567` =
+  milhar, `1500.00` = decimal.
 - **Data impossível é recusada no parse, não adiante.** `normalizarData` valida mês 1–12 e dia
   1–31 em todos os formatos. Antes, um arquivo americano (`10/25/2026`) virava `"2026-25-10"` e
   só era barrado por `dataEmFaixaRazoavel`, com a mensagem errada ("mais de 5 anos no passado ou
-  no futuro"). **O que continua irredutível**: `03/04/2026` é válido nas duas convenções e entra
-  como DD/MM — só a coluna inteira pode provar o contrário (Fase 1).
+  no futuro"). **Ordem dia/mês é decidida pela coluna** (`perfilarColunaData`, desde
+  2026-12-08): se alguma data da coluna tem o segundo número acima de 12 (`10/25/2026`), a coluna
+  é MM/DD e `03/04/2026` vira 4 de março; se tem o primeiro acima de 12, é DD/MM; se tem os dois,
+  as células ambíguas são recusadas. **Sem prova, segue DD/MM, como sempre** — esse é o caso
+  irredutível que resta, e a prévia diz isso na tela.
+- **O formato de valor e de data é decidido uma vez por arquivo, na prévia**, e a decisão vai na
+  resposta (`leituraDetectada`) e na tela antes de confirmar. A confirmação não reparseia: recebe
+  linhas já normalizadas, então não há como prévia e gravação lerem o mesmo texto de jeitos
+  diferentes.
 - **Importação de CSV é sempre em duas chamadas**: `POST /api/upload-csv` só valida e retorna
   prévia (nada é gravado); `POST /api/upload-csv/confirmar` recebe de volta as linhas que o
   próprio browser guardou da prévia e só então grava. As duas pontas compartilham **duas** funções
