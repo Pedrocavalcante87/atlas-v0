@@ -175,9 +175,12 @@ Não há cache de aplicação — cada carregamento da home é uma query nova ao
 ```
 Passo 1 — prévia (somente leitura, nada é gravado):
   upload/page.tsx --POST--> /api/upload-csv
-    → parse (PapaParse) → mapeia colunas por alias → normaliza valor/data/telefone
+    → parse (PapaParse) → mapeia colunas por alias
+    → perfila a coluna de valor e a de vencimento (convenção numérica, ordem dia/mês)
+    → normaliza valor/data/telefone com a decisão da coluna
     → valida linha a linha → checa duplicata (query só de leitura)
-    → responde JSON com `linhasValidas` + relatório (breakdown, colunas detectadas, erros)
+    → responde JSON com `linhasValidas` + relatório (breakdown, colunas detectadas,
+      `leituraDetectada` — como valor e data foram lidos —, erros)
   upload/page.tsx guarda `linhasValidas` em estado do componente (useState, no browser)
 
 Passo 2 — confirmação (grava no banco, EM LOTE):
@@ -312,7 +315,7 @@ tem aviso próprio, com "Entrar de novo" em vez de "Tentar de novo".
 | Agrupamento por cliente + mensagem consolidada | `lib/prioridade.ts::agruparPorCliente`, `lib/templates.ts::gerarMensagemConsolidada` | Centralizado **e renderizado** (`ClienteLinha.tsx`, na expansão da linha) |
 | Templates de mensagem | `lib/templates.ts` | Centralizado |
 | Reconhecimento de colunas do CSV (aliases) | `lib/csv-import.ts::COLUMN_ALIASES` | Compartilhado por prévia e confirmação |
-| Normalização de valor/data/telefone do CSV | `lib/csv-import.ts` | Módulo de domínio sem I/O, testado (`csv-import.test.ts`). Recusa o **impossível** (mês 25, dia 32) e resolve o **inequívoco** (`1.234.567` = milhar; `55` inicial só é DDI se o número tiver 12–13 dígitos). Não decide o **ambíguo**: `"1.500"` segue lido como decimal — ver PLANEJAMENTO.md §5.3 |
+| Normalização de valor/data/telefone do CSV | `lib/csv-import.ts` | Módulo de domínio sem I/O, testado (`csv-import.test.ts`). Recusa o **impossível** (mês 25, dia 32) e resolve o **inequívoco** (`1.234.567` = milhar; `55` inicial só é DDI se o número tiver 12–13 dígitos). O **ambíguo** (`"1.500"`, `03/04/2026`) é decidido pela **coluna** (`perfilarColunaValor`, `perfilarColunaData`) quando ela tem prova; sem prova, valor ambíguo é recusado com motivo e data segue DD/MM — ver PLANEJAMENTO.md §5.3 |
 | Revalidação estrutural de linha recebida | `lib/csv-import.ts::validarLinhaRecebida` | Usada por `confirmar/route.ts` antes de gravar — não existia antes |
 | Regra de duplicata na importação | `lib/csv-import.ts::planejarImportacao` (decisão) **+** `idx_titulos_aberto_unico` no Postgres (garantia) | Uma implementação só, chamada pela prévia e pela confirmação. A garantia real é do banco — a checagem em memória serve para relatar e evitar ida desnecessária |
 | "Valor vencido" nas estatísticas administrativas | `api/dados/route.ts` (via `calcularDiasAtraso`) | Reaproveita a fonte oficial — antes comparava strings ISO com lógica própria |
@@ -536,7 +539,7 @@ deles.
 
 - Sem camada de repositório: mudar um nome de coluna ou tabela exige busca manual em todos os
   arquivos que chamam `lib/supabase.ts`. Decisão consciente, não um descuido — ver §12.
-- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **246 casos**, todos
+- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **269 casos**, todos
   em `src/lib/`. Cobrem score e categorização (`prioridade`), parsing e planejamento do lote
   (`csv-import`), apuração (`recuperacao`), classificação de falha e paginação por cursor
   (`supabase-io`), a máquina de estados de conflito (`importacao`), a assinatura/expiração do

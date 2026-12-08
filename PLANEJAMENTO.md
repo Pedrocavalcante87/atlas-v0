@@ -24,6 +24,11 @@
 | **Fase 1 — implementação**                            | ⬜ não planejada                      | —          |
 | Fases 2 e 3                                           | ⬜ direção esboçada, sem planejamento | —          |
 | Trilha de UI/UX (exceção pedida pelo usuário, §14)    | ✅ implementada                       | 2026-09-23 |
+| **Autonomia para a sequência rumo ao vendável (§14)** | ✱ em andamento — etapa 1 de 4         | 2026-12-08 |
+
+**Atualização de 2026-12-08**: o usuário deu autonomia para executar a sequência de quatro
+etapas registrada na §14 ("Autonomia para chegar ao vendável"). O texto abaixo é o estado
+anterior, preservado; onde ele diverge, vale a §14.
 
 **Próxima ação autorizada: exclusivamente a Fase 0 (§11.1).** Nenhuma alteração de código de
 produção, schema ou UI está autorizada por este documento. O plano de implementação da Fase 1
@@ -115,7 +120,7 @@ nem coluna.
 **Gravação sob conflito**: `src/lib/importacao.ts` — máquina de estados com I/O injetado
 (`Portas`), traduz SQLSTATE 23505 como duplicata e concilia contra o banco antes de reportar perda.
 
-**Testes**: 246 casos, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
+**Testes**: 269 casos, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
 2026-08-12). Rotas, Server Actions e componentes seguem sem cobertura automatizada; a verificação
 deles é manual e, para interface, também visual num navegador real (ver CLAUDE.md §Comandos).
 
@@ -232,6 +237,31 @@ linha.**
 
 **Frequência real em arquivos de ERP: [HIPÓTESE].** O defeito é fato; quantos arquivos reais o
 disparam não foi medido. A Fase 0 responde.
+
+> **Decisão por coluna aplicada em 2026-12-08** — [DECISÃO], [FATO] coberto por teste
+> (`perfilarColunaValor`, `perfilarColunaData` em `src/lib/csv-import.ts`). A prévia perfila a
+> coluna de valor e a de vencimento uma vez por arquivo e aplica a decisão a toda linha:
+>
+> | Coluna prova… | `"1.500"` | `"1,500"` | `03/04/2026` |
+> | --- | --- | --- | --- |
+> | nada | recusa (como antes) | 1500 (como antes) | 3 de abril (como antes) |
+> | ponto de milhar / vírgula decimal (BR) | **1500** | **recusa** | — |
+> | ponto decimal (US) | **recusa** | 1500 | — |
+> | dia primeiro (`25/04`) | — | — | 3 de abril |
+> | mês primeiro (`04/25`) | — | — | **4 de março** |
+> | os dois sentidos | recusa, com motivo "a coluna mistura" | 1500 (regra fixa) | **recusa** |
+>
+> **Assimetria deliberada no valor**: a prova de ponto decimal não destrava R$ 1,50 para
+> `"1.500"`. Três casas decimais não é como se escreve dinheiro, e o cenário plausível é o
+> inverso — ERP exportando `2850.00` cru e uma célula digitada à mão como `1.500` querendo dizer
+> mil e quinhentos. Aceitar seria reintroduzir o defeito original.
+>
+> **O "com confirmação"** desta seção é atendido pela prévia, que mostra a leitura escolhida
+> (`leituraDetectada`) no painel Arquivo antes de confirmar. Não há ainda um controle para a
+> pessoa **trocar** a leitura — isso pertence à tela de mapeamento (§5.1, etapa 3 da §14).
+>
+> **O que resta irredutível**: coluna de data sem nenhuma prova (todas com dia e mês ≤ 12) segue
+> DD/MM por padrão, e a prévia diz que foi por padrão.
 
 ### 5.4 Não existe registro de importação — e sem ele não existe desfazer — [FATO]
 
@@ -606,6 +636,28 @@ valendo para tudo o mais:
 | 2026-09-19 | Login com **e-mail + senha** (`APP_EMAIL`) | Credencial de duas partes, não contas de usuário. **Não altera o §5.7**: segue mono-empresa, sem cadastro e sem auditoria |
 | 2026-09-23 | Falhas silenciosas das chamadas à API no navegador (`src/lib/resposta-http.ts`, login, `/upload`, `/dados`) | Defeito presente: sem sessão, a análise da importação travava, o erro da confirmação sumia e `/dados` mostrava os botões de exclusão sem ter lido os números. Não toca em ingestão, validação nem schema |
 | 2026-09-23 | **Trilha de evolução de UI/UX** enquanto os CSVs reais da Fase 0 não chegam: todas as telas no sistema visual, contraste AA, celular, sair, último contato na fila, confirmação do "pago", título por aba, carregamento/erro/404 | Pedido explícito do usuário: "o produto por enquanto vai ser adiantado no front end". **Fronteira respeitada**: nenhuma mudança em ingestão, validação, schema ou regra de domínio; `/upload` só repaginado — a tela de mapeamento continua sendo da Fase 1. No servidor, só a rota `/api/logout` e a leitura de `interacoes(data_envio)` na home. **Uma decisão anterior foi revista**: a exclusão total passou a pedir a frase digitada (ARCHITECTURE.md §9) |
+
+### Autonomia para chegar ao vendável — 2026-12-08
+
+O usuário passou a autonomia de evolução do produto ao planejamento (conversa de 2026-09-01,
+reafirmada em 2026-12-08: "dar continuidade ao trabalho e sugerir e alterar o que achar
+necessário"). Objetivo declarado: **vendável a um cliente pagante fora da família**, com uma
+versão de teste antes. Decisões tomadas nessa conversa, em vigor:
+
+- **[DECISÃO]** A Fase 0 deixa de ser portão: vira coleta de arquivos reais, em paralelo. A tela
+  de mapeamento é necessária para vender a um estranho independentemente da frequência medida.
+- **[DECISÃO]** Sequência, um PR por etapa, cada uma entregando valor sozinha:
+  1. `fix/formato-por-coluna` — §5.3 pela raiz. **Feito nesta data** (ver §5.3).
+  2. `feature/lote-de-importacao` — lote persistido + proveniência por linha (§5.4).
+  3. `feature/tela-de-mapeamento` — a porta deixa de fechar (§5.1), com memória por assinatura
+     de cabeçalho; expõe na prévia a fusão de clientes por telefone (§12.4).
+  4. `feature/desfazer-importacao` — sem nunca apagar título já pago (§9/#7).
+- **[DECISÃO]** §12.5: instância por cliente até 3 pagantes; multi-tenancy só depois.
+- **[DECISÃO]** §12.6: nenhuma IA no caminho até vender. §12.7: arquivo original não é guardado.
+- **[ABERTO]** §12.2 e §12.3 adiadas — fora do caminho até vender.
+
+Merge para a `main` continua exigindo autorização explícita do usuário por PR (CLAUDE.md
+§Workflow Git). Mudança de produto ou arquitetura fora dessas quatro etapas volta a pedir decisão.
 
 **A restrição do §5.3 continua de pé onde importa**: nenhuma convenção de milhar/decimal foi
 escolhida por célula. A correção estrutural (decidir por coluna, com confirmação) segue sendo da
