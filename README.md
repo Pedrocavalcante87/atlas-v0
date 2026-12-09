@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 280 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 297 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 280 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 297 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -190,6 +190,20 @@ antes de reimportar.
 | `telefone` | telefone, celular, whatsapp, fone, tel, mobile... |
 | `valor` | valor, montante, vl_titulo, vl_total, saldo, total, amount... |
 | `data_vencimento` | vencimento, vencto, due_date, dt_vencimento, prazo, venc... |
+
+**Se o sistema não reconhecer as colunas, ele pergunta.** Em vez de recusar o arquivo, a análise
+abre uma tela com uma escolha por campo (nome, telefone, valor, vencimento), cada coluna do arquivo
+com exemplos dos valores dela. A mesma coluna não pode servir a dois campos. Depois de uma
+importação **confirmada**, a escolha fica guardada: o próximo arquivo com o mesmo conjunto de
+colunas (a ordem não importa) já chega reconhecido, e a prévia diz "como você escolheu da última
+vez". Na prévia, **"Alterar colunas"** volta para essa escolha a qualquer momento.
+
+**Telefone que junta nomes diferentes aparece na prévia.** O telefone identifica o cliente: duas
+linhas com o mesmo número e nomes diferentes viram um cliente só, com o último nome do arquivo, e
+recebem uma cobrança só. Isso pode estar certo (a mesma pessoa escrita de dois jeitos) ou não (duas
+pessoas da mesma casa), então a prévia lista esses telefones, em âmbar, antes de confirmar — e
+também quando o nome do arquivo vai substituir o nome já cadastrado. Diferença só de maiúsculas ou
+de espaços não conta.
 
 **Formatos aceitos para o valor:**
 
@@ -450,7 +464,7 @@ uma cobrança nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 280 casos em 11 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 297 casos em 13 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -561,7 +575,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 12 arquivos, 280 casos — deve passar em ~2s
+npm run test        # 13 arquivos, 297 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -571,7 +585,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  11 passed (11)
-      Tests  280 passed (280)
+      Tests  297 passed (297)
 ```
 
 ### 1. Testes automatizados
@@ -588,6 +602,7 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 | `src/lib/supabase-io.test.ts` | 20 | Política de acesso ao banco: prazo (timeout), classificação de falha de infraestrutura, paginação que busca **todas** as páginas |
 | `src/lib/resposta-http.test.ts` | 16 | Como o navegador lê a resposta de uma rota: sessão expirada (o desvio para `/login` chega como 200 com HTML), queda de rede e corpo que não é JSON nunca viram sucesso nem botão travado |
 | `src/lib/format.test.ts` | 15 | Formatação de exibição: plural, telefone, datas sem passar por fuso, `timestamp` do banco lido como UTC, rótulo de vencimento |
+| `src/lib/mapeamento.test.ts` | 17 | Mapeamento de colunas: assinatura do cabeçalho (ordem não importa, coluna a mais importa), mapeamento escolhido na tela (coluna inexistente, campo faltando, a mesma coluna para dois campos), exemplos por coluna e telefones que juntam nomes diferentes |
 | `src/lib/lote-importacao.test.ts` | 11 | Lote de importação: id válido, prazo da prévia, por que um lote não pode ser confirmado (já confirmado, em andamento, expirado) e reconhecer banco sem a migration-03 |
 | `src/lib/importacao.test.ts` | 14 | Gravação do lote: caminho normal, conflito de unicidade (duas importações simultâneas) e falhas que não são conflito |
 | `src/lib/contato.test.ts` | 13 | Último contato por cliente, o rótulo "hoje às 10:32" / "há 3 dias" e o de retorno à fila (promessa para hoje não é "vencida") |
@@ -834,7 +849,7 @@ Sem a **migration-03**, analisar um arquivo responde com a instrução de rodar
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 280/280 |
+| 1 | Suíte automatizada verde | `npm run test` → 297/297 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |

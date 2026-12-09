@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 280 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 297 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,13 +234,14 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 280 casos, todos em src/lib/
+npm run test    # vitest — 297 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 280 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 297 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
-`importacao.ts` (máquina de estados de conflito), `sessao.ts` (assinatura, expiração e recusa de
+`importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
+escolhido, assinatura do cabeçalho, telefones que juntam nomes), `sessao.ts` (assinatura, expiração e recusa de
 cookie forjado), `rate-limit.ts` (janela, reinício e expurgo de entradas velhas), `credenciais.ts`
 (normalização de e-mail e derivação do segredo de sessão), `resposta-http.ts` (como o navegador
 lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é JSON), `format.ts`
@@ -425,8 +426,18 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   mensagem e um envio de WhatsApp consolidados (`lib/prioridade.ts::agruparPorCliente`,
   `ClienteLinha.tsx`). Cada título individual mantém seu próprio controle de status, na expansão da linha.
 - **`telefone` é a chave de upsert de cliente** (`onConflict: 'telefone'` em
-  `upload-csv/confirmar/route.ts`). Dois clientes reais com o mesmo número se fundem
-  silenciosamente sob o mesmo registro — comportamento atual, não validado contra esse caso.
+  `upload-csv/confirmar/route.ts`). Dois clientes reais com o mesmo número se fundem sob o mesmo
+  registro, com o último nome do arquivo. **Desde 2026-12-09 isso não é mais silencioso**: a prévia
+  lista os telefones que juntam nomes diferentes, inclusive contra o nome já cadastrado
+  (`lib/mapeamento.ts::fusoesPorTelefone`, PLANEJAMENTO.md §12.4). A chave não mudou — decidido
+  manter; quem decide se é a mesma pessoa é quem conhece os clientes.
+- **Qual coluna é qual: escolha da tela > escolha lembrada > aliases** (`lib/mapeamento.ts`,
+  desde 2026-12-09). Cabeçalho que nenhum alias reconhece **não é mais 400**: a prévia responde 200
+  com `precisaMapeamento` e as colunas com exemplos, e a tela reenvia o arquivo com `mapeamento`.
+  A memória não é tabela própria: é o `leitura.colunas` do último lote **confirmado** com a mesma
+  `leitura.assinatura` (conjunto de cabeçalhos normalizados, ordem não importa). Prévia não
+  confirmada não ensina nada. Falha ao ler a memória não bloqueia — cai nos aliases ou pede a
+  escolha. O mapeamento só diz QUAL coluna; a conversão da célula continua no parser.
 - **`55` no início de um telefone não prova que há DDI — 55 também é o DDD de Santa Maria/RS.**
   `limparTelefone` desempata pelo comprimento: número brasileiro com DDI tem 12 (fixo) ou 13
   (celular) dígitos; com 10 ou 11 o `55` é DDD e o país falta. A versão anterior olhava só o

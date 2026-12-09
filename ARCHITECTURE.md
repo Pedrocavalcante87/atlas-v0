@@ -175,15 +175,20 @@ Não há cache de aplicação — cada carregamento da home é uma query nova ao
 ```
 Passo 1 — prévia (nada entra em clientes nem em titulos):
   upload/page.tsx --POST--> /api/upload-csv
-    → parse (PapaParse) → mapeia colunas por alias
+    → parse (PapaParse) → decide as colunas: `mapeamento` do formulário (escolhido na tela)
+      > o do último lote 'confirmada' com a mesma assinatura de cabeçalho > aliases
+      — nenhum completo → 200 { precisaMapeamento, colunasDoArquivo, amostras, sugestao,
+        faltando } e PARA aqui, sem gravar nada (lib/mapeamento.ts)
     → perfila a coluna de valor e a de vencimento (convenção numérica, ordem dia/mês)
     → normaliza valor/data/telefone com a decisão da coluna
     → valida linha a linha → checa duplicata (query só de leitura)
     → apaga prévias em 'previa' com mais de 24h (as linhas vão por cascata)
     → grava o LOTE: importacoes (status 'previa', leitura em jsonb) + importacao_linhas
       em inserts de 500; falhou no meio → apaga o lote e responde erro
+    → lê o nome já cadastrado de cada telefone e calcula `fusoes` (fusoesPorTelefone)
     → responde JSON com `importacaoId` + `amostra` (8 linhas) + relatório (breakdown, colunas
-      detectadas, `leituraDetectada`, erros)
+      detectadas, `leituraDetectada`, `origemMapeamento`, `mapeamento`, `fusoes`, erros); a
+      `leitura` do lote guarda também `assinatura` e `origem` — é dela que sai a memória
 
 Passo 2 — confirmação (grava no banco, EM LOTE):
   upload/page.tsx --POST--> /api/upload-csv/confirmar
@@ -320,7 +325,8 @@ tem aviso próprio, com "Entrar de novo" em vez de "Tentar de novo".
 | Score de priorização (`dias × valor`) | `lib/prioridade.ts::priorizarTitulos` | Único lugar que calcula score |
 | Agrupamento por cliente + mensagem consolidada | `lib/prioridade.ts::agruparPorCliente`, `lib/templates.ts::gerarMensagemConsolidada` | Centralizado **e renderizado** (`ClienteLinha.tsx`, na expansão da linha) |
 | Templates de mensagem | `lib/templates.ts` | Centralizado |
-| Reconhecimento de colunas do CSV (aliases) | `lib/csv-import.ts::COLUMN_ALIASES` | Compartilhado por prévia e confirmação |
+| Reconhecimento de colunas do CSV (aliases) | `lib/csv-import.ts::COLUMN_ALIASES` | Só a prévia usa — a confirmação lê linhas já normalizadas do lote. Último recurso: vem depois da escolha da tela e da memória |
+| Mapeamento escolhido e lembrado, telefones que juntam nomes | `lib/mapeamento.ts` | Domínio puro, testado. A memória é `importacoes.leitura` dos lotes confirmados, sem tabela própria |
 | Normalização de valor/data/telefone do CSV | `lib/csv-import.ts` | Módulo de domínio sem I/O, testado (`csv-import.test.ts`). Recusa o **impossível** (mês 25, dia 32) e resolve o **inequívoco** (`1.234.567` = milhar; `55` inicial só é DDI se o número tiver 12–13 dígitos). O **ambíguo** (`"1.500"`, `03/04/2026`) é decidido pela **coluna** (`perfilarColunaValor`, `perfilarColunaData`) quando ela tem prova; sem prova, valor ambíguo é recusado com motivo e data segue DD/MM — ver PLANEJAMENTO.md §5.3 |
 | Revalidação estrutural de linha recebida | `lib/csv-import.ts::validarLinhaRecebida` | Usada por `confirmar/route.ts` antes de gravar — não existia antes |
 | Regra de duplicata na importação | `lib/csv-import.ts::planejarImportacao` (decisão) **+** `idx_titulos_aberto_unico` no Postgres (garantia) | Uma implementação só, chamada pela prévia e pela confirmação. A garantia real é do banco — a checagem em memória serve para relatar e evitar ida desnecessária |
@@ -572,10 +578,14 @@ deles.
   ~3,8s para 734 cards (1149 títulos) e ~6,6s para 915 cards. O custo é **render, não banco** — a
   consulta paginada responde em menos de 1s no mesmo cenário. Paginação de UI continua fora de
   escopo por decisão, mas é o próximo gargalo real de percepção, e é decisão de produto.
-- `upload/page.tsx` tem ~710 linhas, com o estado do fluxo e quatro componentes de apresentação
-  (`Previa`, `RelatorioFinal`, `LinhaDaAnalise`, `AvisoDeFalha`) no mesmo arquivo. Mantido assim
-  de propósito: a tela de mapeamento da Fase 1 vai redesenhar este fluxo, e dividir o arquivo
-  agora seria organizar o que vai ser refeito.
+- `upload/page.tsx` tem ~950 linhas, com o estado do fluxo e seis componentes de apresentação
+  (`FormMapeamento`, `Previa`, `AvisoDeFusao`, `RelatorioFinal`, `LinhaDaAnalise`, `AvisoDeFalha`)
+  no mesmo arquivo. Com a tela de mapeamento entregue (2026-12-09), o motivo para esperar acabou:
+  dividir em `components/importacao/` é refatoração pendente, sem mudança de comportamento, e
+  fica para um PR próprio.
+- **A memória de mapeamento é procurada por `leitura->>assinatura` sem índice.** `importacoes`
+  tem uma linha por importação — dezenas por ano numa PME —, então varrer é barato. Se o volume
+  crescer, um índice de expressão resolve.
 - **Horários e "hoje" seguem o relógio do servidor.** `calcularDiasAtraso`, o rótulo "Contatado
   hoje às 10:32" e as horas do histórico usam o fuso local do processo Node. Correto enquanto o
   servidor rodar no fuso da empresa (o caso do deploy de instância única de hoje); num servidor em
