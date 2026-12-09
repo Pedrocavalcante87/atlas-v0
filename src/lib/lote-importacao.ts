@@ -11,7 +11,7 @@
 // significam, onde os testes alcançam.
 // ---------------------------------------------------------------------------
 
-export type StatusDoLote = 'previa' | 'confirmando' | 'confirmada' | 'interrompida';
+export type StatusDoLote = 'previa' | 'confirmando' | 'confirmada' | 'interrompida' | 'desfeita';
 
 /**
  * Por quanto tempo uma prévia não confirmada fica guardada. As linhas
@@ -67,6 +67,11 @@ export function motivoLoteIndisponivel(status: StatusDoLote | null): { http: num
         mensagem:
           'Esta importação já está sendo gravada por outra confirmação. Aguarde e confira a fila; ' +
           'se ela não aparecer, reimportar o mesmo arquivo é seguro.',
+      };
+    case 'desfeita':
+      return {
+        http: 409,
+        mensagem: 'Esta importação foi desfeita. Para importar de novo, analise o arquivo outra vez.',
       };
     default:
       // 'previa' e 'interrompida' são confirmáveis; chegar aqui com elas é a
