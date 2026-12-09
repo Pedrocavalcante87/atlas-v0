@@ -167,7 +167,10 @@ qualquer arquitetura futura:
 
 ## 5. Limitações do v0 que bloqueiam a evolução
 
-### 5.1 A porta fecha, e fecha sem saída — [FATO]
+### 5.1 A porta fecha, e fecha sem saída — [FATO até 2026-12-09, resolvido na etapa 3 da §14]
+
+> Desde 2026-12-09 o 400 não existe mais para cabeçalho desconhecido: a prévia pede o mapeamento
+> e lembra o confirmado. O texto abaixo fica como o diagnóstico que motivou a etapa.
 
 Verificado em `src/app/api/upload-csv/route.ts` (linhas 81–94): se qualquer um dos quatro campos
 canônicos não for reconhecido, a rota devolve **HTTP 400** com a lista de aliases aceitos.
@@ -287,7 +290,8 @@ interpretação deixa de ser conveniência e vira pré-requisito.
 ### 5.5 Identidade de cliente é o telefone — [FATO]
 
 `onConflict: 'telefone'` em `src/app/api/upload-csv/confirmar/route.ts`. Dois clientes reais com o
-mesmo número se fundem em silêncio. Para um segundo domínio (fornecedor, categoria, conta) o
+mesmo número se fundem — **em silêncio até 2026-12-09**; desde a etapa 3 da §14 a prévia lista os
+telefones que juntam nomes diferentes, antes de confirmar. A chave em si não mudou. Para um segundo domínio (fornecedor, categoria, conta) o
 telefone frequentemente nem existe.
 
 ### 5.6 BRL / pt-BR / +55 estão embutidos por construção — [FATO]
@@ -657,7 +661,10 @@ versão de teste antes. Decisões tomadas nessa conversa, em vigor:
      2026-12-08** (migration-03): a confirmação é por id do lote, e todo título importado guarda
      `importacao_id` e `importacao_linha`.
   3. `feature/tela-de-mapeamento` — a porta deixa de fechar (§5.1), com memória por assinatura
-     de cabeçalho; expõe na prévia a fusão de clientes por telefone (§12.4).
+     de cabeçalho; expõe na prévia a fusão de clientes por telefone (§12.4). **Feito em
+     2026-12-09**: cabeçalho desconhecido abre a escolha de colunas em vez do 400; a escolha
+     confirmada é lembrada pelo conjunto de cabeçalhos; a prévia lista os telefones que juntam
+     nomes diferentes. Sem migration: a memória mora em `importacoes.leitura`.
   4. `feature/desfazer-importacao` — sem nunca apagar título já pago (§9/#7).
 - **[DECISÃO]** §12.5: instância por cliente até 3 pagantes; multi-tenancy só depois.
 - **[DECISÃO]** §12.6: nenhuma IA no caminho até vender. §12.7: arquivo original não é guardado.
