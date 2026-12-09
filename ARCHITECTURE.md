@@ -299,8 +299,33 @@ dados/page.tsx (Client Component)
                      modo=tudo exige a frase "EXCLUIR TUDO" no corpo (ver §9) — e a TELA
                      só a envia depois que a pessoa a digita
 ```
-Único fluxo do sistema em que a UI é Client Component chamando uma API Route via `fetch` em vez
-de Server Component + Server Action.
+
+dados/page.tsx → components/ImportacoesRecentes.tsx (Client Component)
+   --fetch GET--> /api/importacoes          → últimos 20 lotes confirmada/interrompida/
+                                              confirmando/desfeita (ler + limit; não soma nada)
+   --fetch GET--> /api/importacoes/[id]     → PRÉVIA do desfazer: títulos do lote (lerPaginado)
+                                              + quais abertos têm interação (lerPaginado, lotes
+                                              de 100 ids) → lib/desfazer-importacao::planoDoDesfazer
+   --fetch POST-> /api/importacoes/[id]/desfazer
+                 → supabase.rpc('desfazer_importacao') via `gravar` (sem retry)
+                   NUMA transação no Postgres (migration-04):
+                   lock do lote (for update) → status precisa ser confirmada|interrompida
+                   lock dos títulos do lote (for update)
+                   delete titulos where aberto and not exists interacoes
+                   delete clientes que ficaram sem título
+                   delete importacao_linhas do lote → status 'desfeita', desfeita_em
+                 → lib/desfazer-importacao::lerRelatorioDoDesfazer (campo torto = 500, nunca zero)
+```
+Os únicos fluxos do sistema em que a UI é Client Component chamando uma API Route via `fetch` em vez
+de Server Component + Server Action. O desfazer seguiu o padrão da tela onde mora.
+
+**Por que o desfazer é uma função no banco, e o resto do sistema não é.** A regra "sai só o que
+não tem interação" e o delete precisam ser a mesma decisão. Em duas requisições, uma mensagem
+registrada entre a leitura e o delete apagaria o título e, em cascata, o histórico — a prova da
+cobrança. O PostgREST não expõe transação entre requisições. Medido num Postgres 16 local: com a
+função segurando o lock, um `insert` em `interacoes` do mesmo título espera e depois falha por FK
+(o `registrarEnvio` lança e a tela mostra a falha), em vez de sumir calado. É a primeira RPC do
+projeto; a política de prazo e falha continua a de `supabase-io`.
 
 **`GET /api/dados` responde 200 com as estatísticas ou 503 `{ error, indisponivel: true }`.** Não
 existe resposta intermediária: se qualquer uma das leituras falhar, a rota inteira devolve 503. Sete
@@ -326,6 +351,7 @@ tem aviso próprio, com "Entrar de novo" em vez de "Tentar de novo".
 | Agrupamento por cliente + mensagem consolidada | `lib/prioridade.ts::agruparPorCliente`, `lib/templates.ts::gerarMensagemConsolidada` | Centralizado **e renderizado** (`ClienteLinha.tsx`, na expansão da linha) |
 | Templates de mensagem | `lib/templates.ts` | Centralizado |
 | Reconhecimento de colunas do CSV (aliases) | `lib/csv-import.ts::COLUMN_ALIASES` | Só a prévia usa — a confirmação lê linhas já normalizadas do lote. Último recurso: vem depois da escolha da tela e da memória |
+| O que desfazer tira e preserva, relatório da função | `lib/desfazer-importacao.ts` | Domínio puro, testado. A regra executada de verdade mora em `desfazer_importacao` (migration-04); a prévia aqui só informa a confirmação |
 | Mapeamento escolhido e lembrado, telefones que juntam nomes | `lib/mapeamento.ts` | Domínio puro, testado. A memória é `importacoes.leitura` dos lotes confirmados, sem tabela própria |
 | Normalização de valor/data/telefone do CSV | `lib/csv-import.ts` | Módulo de domínio sem I/O, testado (`csv-import.test.ts`). Recusa o **impossível** (mês 25, dia 32) e resolve o **inequívoco** (`1.234.567` = milhar; `55` inicial só é DDI se o número tiver 12–13 dígitos). O **ambíguo** (`"1.500"`, `03/04/2026`) é decidido pela **coluna** (`perfilarColunaValor`, `perfilarColunaData`) quando ela tem prova; sem prova, valor ambíguo é recusado com motivo e data segue DD/MM — ver PLANEJAMENTO.md §5.3 |
 | Revalidação estrutural de linha recebida | `lib/csv-import.ts::validarLinhaRecebida` | Usada por `confirmar/route.ts` antes de gravar — não existia antes |
@@ -583,6 +609,11 @@ deles.
   no mesmo arquivo. Com a tela de mapeamento entregue (2026-12-09), o motivo para esperar acabou:
   dividir em `components/importacao/` é refatoração pendente, sem mudança de comportamento, e
   fica para um PR próprio.
+- **Desfazer não restaura o nome de cliente que a importação trocou.** O upsert por telefone
+  sobrescreve `clientes.nome` e o nome anterior não é guardado. A tela diz isso antes de confirmar.
+  Guardar exigiria versionar `clientes`, e não há evidência de que seja necessário.
+- **A prévia do desfazer pode divergir do que o banco faz** se alguém registrar um envio entre a
+  prévia e o clique. Vale o relatório da função, que é o que a tela mostra no fim.
 - **A memória de mapeamento é procurada por `leitura->>assinatura` sem índice.** `importacoes`
   tem uma linha por importação — dezenas por ano numa PME —, então varrer é barato. Se o volume
   crescer, um índice de expressão resolve.

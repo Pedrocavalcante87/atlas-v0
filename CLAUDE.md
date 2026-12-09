@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 297 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 310 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,14 +234,15 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 297 casos, todos em src/lib/
+npm run test    # vitest — 310 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 297 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 310 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
-escolhido, assinatura do cabeçalho, telefones que juntam nomes), `sessao.ts` (assinatura, expiração e recusa de
+escolhido, assinatura do cabeçalho, telefones que juntam nomes), `desfazer-importacao.ts` (o que sai
+e o que fica, relatório da função lido sem inventar número), `sessao.ts` (assinatura, expiração e recusa de
 cookie forjado), `rate-limit.ts` (janela, reinício e expurgo de entradas velhas), `credenciais.ts`
 (normalização de e-mail e derivação do segredo de sessão), `resposta-http.ts` (como o navegador
 lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é JSON), `format.ts`
@@ -286,6 +287,8 @@ src/
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
 │   ├── lote-importacao.ts # domínio puro do lote: id, prazo da prévia, por que não dá para confirmar
+│   ├── mapeamento.ts   # domínio puro: qual coluna é qual, memória por cabeçalho, fusão por telefone
+│   ├── desfazer-importacao.ts # domínio puro: o que desfazer tira e o que preserva, relatório da função
 │   ├── recuperacao.ts  # misto: apuração pura + uma leitura
 │   ├── supabase-io.ts  # POLÍTICA de I/O: prazo, classificação de falha, paginação
 │   ├── supabase.ts     # client Supabase (service_role, servidor-only)
@@ -302,7 +305,8 @@ supabase/
 ├── rls.sql                               # habilita RLS sem políticas — rodar depois do schema
 ├── migration-01-ciclo-operacional.sql    # silenciado_ate / resolvido_em (banco existente)
 ├── migration-02-titulo-aberto-unico.sql  # índice único de título em aberto (banco existente)
-└── migration-03-lote-de-importacao.sql   # lote de importação + origem do título (banco existente)
+├── migration-03-lote-de-importacao.sql   # lote de importação + origem do título (banco existente)
+└── migration-04-desfazer-importacao.sql  # função desfazer_importacao + status 'desfeita' (banco existente)
 ```
 
 Não existe camada de repositório/DAO: quem precisa de dado monta a query com `lib/supabase.ts`
@@ -482,6 +486,16 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   de `lib/csv-import.ts`, e é isso que garante que a prévia nunca prometa o que a gravação recusa:
   `validarLinhaRecebida` (o que é uma linha válida) e `planejarImportacao` (o que conta como
   duplicata, inclusive duplicata **dentro do próprio arquivo**). Mudou a regra? Mude só lá.
+- **Desfazer importação nunca apaga título pago nem título com interação** (desde 2026-12-09,
+  migration-04, PLANEJAMENTO.md §9/#7). Sai só o que está `aberto` e sem nenhuma linha em
+  `interacoes` — exatamente como a importação deixou; cliente sai só se ficar sem título. Quem
+  decide e apaga é a função `desfazer_importacao` no banco, numa transação, com o lote e os
+  títulos travados (`for update`): um registro de envio concorrente espera e depois falha por
+  FK, em vez de o título sumir levando o histórico (medido num Postgres 16 local). **Não troque
+  por deletes vindos da aplicação** — "não tem interação" e "apagar" deixariam de ser a mesma
+  decisão. A prévia do desfazer (`GET /api/importacoes/[id]`) é só para a confirmação dizer o
+  valor; o relatório final vem da função. Lote `desfeita` não é confirmável nem lembrado pelo
+  mapeamento. Limitação: o nome de cliente que a importação trocou não volta.
 - **Status de título**: `aberto | pago | promessa | sem_resposta` (CHECK constraint no banco,
   `supabase/schema.sql`). Toda mudança de status gera/atualiza uma linha em `interacoes` e
   reescreve `data_promessa`/`silenciado_ate`/`resolvido_em` juntos (`actions/index.ts`), para não
@@ -534,6 +548,7 @@ Cada um está garantido por mecanismo, não por disciplina de quem escreve o có
 | Prévia nunca aprova linha que a gravação vá recusar | `validarLinhaRecebida` chamada nas duas pontas |
 | Prévia e confirmação contam duplicata igual | `planejarImportacao` chamada nas duas pontas |
 | Confirmar o mesmo lote duas vezes não grava duas vezes | Reserva do lote por `update` condicional de status, atômico no Postgres; quem perde recebe 409 |
+| Desfazer importação nunca apaga título pago nem com histórico | `desfazer_importacao` (migration-04): filtro `status = 'aberto' and not exists interacoes`, com os títulos travados antes de decidir |
 | Todo título importado sabe de onde veio | `titulos.importacao_id` + `importacao_linha`, gravados no insert; `on delete set null` — apagar um lote nunca apaga dinheiro |
 | Falha de infraestrutura nunca é apresentada como erro do dado do usuário | `ehFalhaDeInfraestrutura` + `resultado: 'indisponivel'` |
 | Nenhuma requisição fica pendurada indefinidamente | Prazos de 8s/15s em `supabase-io.ts` |
@@ -663,6 +678,10 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
      `importacao_linhas`, colunas `titulos.importacao_id`/`importacao_linha`, RLS nas tabelas
      novas. Não apaga nada. **Sem ela a importação para** — a prévia responde com a instrução de
      rodar este arquivo (`faltaMigrationDoLote`), em vez de "o banco recusou a operação".
+  4. `supabase/migration-04-desfazer-importacao.sql` — função `desfazer_importacao`, status
+     `desfeita`, coluna `importacoes.desfeita_em`. Não apaga nada. A função só pode ser
+     executada por `service_role` (o arquivo revoga de `public`, `anon` e `authenticated`). Sem
+     ela, "Desfazer" responde com a instrução de rodá-la (`faltaMigrationDoDesfazer`).
 - RLS está habilitado em **todas** as tabelas **sem nenhuma política** (tabela nova nasce com
   `enable row level security` no mesmo arquivo que a cria — `importacao_linhas` tem nome e
   telefone) — isso bloqueia totalmente a chave
