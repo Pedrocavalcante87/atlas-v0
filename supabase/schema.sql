@@ -22,7 +22,11 @@ create table if not exists titulos (
   data_promessa   date,
   silenciado_ate  date,         -- 'sem_resposta': fora da fila até esta data
   resolvido_em    timestamptz,  -- preenchido só quando status vira 'pago'
-  criado_em       timestamp default now()
+  criado_em       timestamp default now(),
+  -- De que importação e de que linha do arquivo veio (migration-03). Nulo para
+  -- o que não veio de importação.
+  importacao_id   uuid,
+  importacao_linha integer
 );
 
 create table if not exists interacoes (
@@ -59,3 +63,42 @@ create unique index if not exists idx_titulos_aberto_unico
   where status = 'aberto';
 
 
+
+-- Lote de importação (ver migration-03 para o porquê). A prévia grava aqui o
+-- que leu; a confirmação lê daqui pelo id do lote; o título guarda a origem.
+create table if not exists importacoes (
+  id             uuid primary key default gen_random_uuid(),
+  status         text not null default 'previa'
+                   check (status in ('previa', 'confirmando', 'confirmada', 'interrompida')),
+  arquivo_nome   text,
+  total_linhas   integer not null,
+  linhas_validas integer not null,
+  leitura        jsonb not null,
+  criado_em      timestamptz not null default now(),
+  confirmada_em  timestamptz
+);
+
+create table if not exists importacao_linhas (
+  id              uuid primary key default gen_random_uuid(),
+  importacao_id   uuid not null references importacoes(id) on delete cascade,
+  linha           integer not null,
+  nome            text not null,
+  telefone        text not null,
+  valor           numeric not null,
+  data_vencimento date not null,
+  unique (importacao_id, linha)
+);
+
+create index if not exists idx_importacoes_status_criado
+  on importacoes (status, criado_em);
+
+-- A referência é criada aqui, e não na definição de `titulos`, porque
+-- `importacoes` ainda não existia lá. `on delete set null`: apagar o registro
+-- de um lote nunca apaga dinheiro.
+do $$ begin
+  alter table titulos add constraint titulos_importacao_id_fkey
+    foreign key (importacao_id) references importacoes(id) on delete set null;
+exception when duplicate_object then null; end $$;
+
+create index if not exists idx_titulos_importacao_id
+  on titulos (importacao_id) where importacao_id is not null;

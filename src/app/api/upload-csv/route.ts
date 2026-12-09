@@ -19,17 +19,24 @@ import {
   emLotes,
   type TituloExistente,
 } from '@/lib/csv-import';
-import { lerPaginado, SupabaseIndisponivelError } from '@/lib/supabase-io';
+import { gravar, lerPaginado, SupabaseIndisponivelError } from '@/lib/supabase-io';
+import {
+  limiteDaPrevia,
+  faltaMigrationDoLote,
+  MENSAGEM_FALTA_MIGRATION,
+} from '@/lib/lote-importacao';
 
 /** Valores num filtro `.in(...)` viajam na query string — lotes pequenos evitam URL longa demais. */
 const LOTE_IDS_EM_FILTRO = 100;
 
 // ---------------------------------------------------------------------------
-// Esta rota é SOMENTE PRÉVIA — faz o parsing, a validação e checa duplicatas
-// (leitura), mas NÃO grava nada no banco. A gravação de fato acontece em
-// /api/upload-csv/confirmar, chamada depois que o usuário revisa o relatório
-// e clica em "Confirmar importação". Isso evita subir uma planilha errada
-// (data trocada, coluna mapeada errado) direto pro banco sem chance de revisar.
+// Esta rota é a PRÉVIA — faz o parsing, a validação e checa duplicatas, e NÃO
+// grava nada em `clientes` nem em `titulos`. O que ela grava é o LOTE
+// (`importacoes` + `importacao_linhas`, supabase/migration-03): as linhas que
+// leu, para a confirmação ler do banco pelo id em vez de receber de volta do
+// navegador. A gravação de fato acontece em /api/upload-csv/confirmar, depois
+// que a pessoa revisa o relatório — planilha errada (data trocada, coluna
+// mapeada errado) não chega à fila sem ninguém ver.
 //
 // Reconhecimento de coluna, normalização de valor/data/telefone e o corte de
 // urgência vivem em lib/csv-import.ts e lib/prioridade.ts — reaproveitados
@@ -39,9 +46,114 @@ const LOTE_IDS_EM_FILTRO = 100;
 
 const MAX_LINHAS = 20_000; // teto de sanidade para um upload de planilha de PME
 
+/** Linhas por insert em `importacao_linhas` — mesmo tamanho de lote da gravação de títulos. */
+const LOTE_LINHAS_ENCENADAS = 500;
+
+/** Quantas linhas lidas a prévia devolve para a tela mostrar como amostra. */
+const LINHAS_NA_AMOSTRA = 8;
+
 // ---------------------------------------------------------------------------
 // Route handler — PRÉVIA (leitura apenas, nada é gravado aqui)
 // ---------------------------------------------------------------------------
+/**
+ * Grava o que a prévia leu como um lote em `previa`. Devolve o id do lote, ou a
+ * mensagem para a pessoa se não conseguiu.
+ *
+ * Sem lote não há o que confirmar, então falhar aqui falha a prévia inteira:
+ * mostrar "N títulos prontos" com um botão que não tem o que gravar seria
+ * sucesso aparente.
+ */
+async function gravarLote(
+  arquivoNome: string,
+  totalLinhas: number,
+  linhas: { linha: number; nome: string; telefone: string; valor: number; dataVencimento: string }[],
+  leitura: unknown,
+): Promise<{ ok: true; id: string } | { ok: false; status: number; mensagem: string }> {
+  const falhou = (r: { indisponivel: boolean; codigo: string }) =>
+    faltaMigrationDoLote(r.codigo)
+      ? { ok: false as const, status: 500, mensagem: MENSAGEM_FALTA_MIGRATION }
+      : {
+          ok: false as const,
+          status: r.indisponivel ? 503 : 500,
+          mensagem: r.indisponivel
+            ? 'Não foi possível guardar a prévia: o banco de dados não respondeu. Nada foi gravado; tente de novo.'
+            : 'O banco de dados recusou guardar a prévia. Nada foi gravado na fila.',
+        };
+
+  // Prévias abandonadas há mais do prazo saem agora (as linhas vão junto, por
+  // cascata). É limpeza de dado pessoal, não de dinheiro: se falhar, a prévia
+  // segue — o próximo envio tenta de novo, e nada fica mentindo para ninguém.
+  //
+  // Só 'previa'. Um lote 'interrompida' pode ter títulos gravados apontando
+  // para ele; apagá-lo zeraria a origem desses títulos (`on delete set null`)
+  // e o desfazer deixaria de alcançá-los.
+  const limpeza = await gravar(
+    (sinal) =>
+      supabase
+        .from('importacoes')
+        .delete()
+        .eq('status', 'previa')
+        .lt('criado_em', limiteDaPrevia(new Date()))
+        .abortSignal(sinal),
+    'limpeza de prévias vencidas',
+  );
+  if (!limpeza.ok) {
+    if (faltaMigrationDoLote(limpeza.codigo)) return falhou(limpeza);
+    console.error('[upload-csv] limpeza de prévias vencidas falhou:', limpeza.detalhe);
+  }
+
+  const lote = await gravar<{ id: string }[]>(
+    (sinal) =>
+      supabase
+        .from('importacoes')
+        .insert({
+          arquivo_nome: arquivoNome.slice(0, 255),
+          total_linhas: totalLinhas,
+          linhas_validas: linhas.length,
+          leitura,
+        })
+        .select('id')
+        .abortSignal(sinal),
+    'registro do lote de importação',
+  );
+  if (!lote.ok) return falhou(lote);
+  const id = lote.data?.[0]?.id;
+  if (!id) return { ok: false, status: 500, mensagem: 'O banco não devolveu o id do lote. Nada foi gravado na fila.' };
+
+  for (const parte of emLotes(linhas, LOTE_LINHAS_ENCENADAS)) {
+    const r = await gravar(
+      (sinal) =>
+        supabase
+          .from('importacao_linhas')
+          .insert(
+            parte.map((l) => ({
+              importacao_id: id,
+              linha: l.linha,
+              nome: l.nome,
+              telefone: l.telefone,
+              valor: l.valor,
+              data_vencimento: l.dataVencimento,
+            })),
+          )
+          .abortSignal(sinal),
+      `${parte.length} linha(s) do lote`,
+    );
+    if (!r.ok) {
+      // Lote pela metade não pode ser confirmado como se estivesse inteiro.
+      // Apaga o registro (as linhas já gravadas vão junto); se nem isso der,
+      // ele fica em 'previa' e sai pela limpeza do prazo — mas o id nunca
+      // chega à tela, então ninguém confirma um lote incompleto.
+      await gravar(
+        (sinal) => supabase.from('importacoes').delete().eq('id', id).abortSignal(sinal),
+        'descarte de lote incompleto',
+      );
+      return falhou(r);
+    }
+  }
+
+  return { ok: true, id };
+}
+
 export async function POST(request: NextRequest) {
   const formData = await request.formData();
   const file = formData.get('file') as File | null;
@@ -287,6 +399,22 @@ export async function POST(request: NextRequest) {
     : 'vírgula (,)';
 
   const totalValor = breakdown.vencidos.valor + breakdown.preventivos.valor + breakdown.futuros.valor;
+  const leituraDetectada = descreverLeitura(perfilValor, perfilData);
+
+  // ---- Passo 3: guardar o lote (só se há o que confirmar) ----
+  // A "versão do mapeamento" do PLANEJAMENTO.md §9/#6: o que foi reconhecido e
+  // como cada coluna foi lida, gravado junto das linhas que essa leitura gerou.
+  let importacaoId: string | null = null;
+  if (linhasParaImportar.length > 0) {
+    const lote = await gravarLote(file.name, rows.length, linhasParaImportar, {
+      colunas: mapping,
+      separador: meta.delimiter,
+      valor: perfilValor,
+      data: perfilData,
+    });
+    if (!lote.ok) return NextResponse.json({ error: lote.mensagem }, { status: lote.status });
+    importacaoId = lote.id;
+  }
 
   return NextResponse.json({
     success: true,
@@ -297,10 +425,12 @@ export async function POST(request: NextRequest) {
     linhasIgnoradas,
     colunasDetectadas,
     separadorDetectado: delimiterLabel,
-    leituraDetectada: descreverLeitura(perfilValor, perfilData),
+    leituraDetectada,
     breakdown,
     totalValor,
-    linhasValidas: linhasParaImportar, // usado pelo /confirmar — nada foi gravado ainda
+    // A confirmação manda só este id; as linhas ficam no banco, no lote.
+    importacaoId,
+    amostra: linhasParaImportar.slice(0, LINHAS_NA_AMOSTRA),
     message:
       `${linhasParaImportar.length} título(s) prontos pra importar` +
       (duplicatas > 0 ? ` · ${duplicatas} duplicata(s) ignorada(s)` : '') +

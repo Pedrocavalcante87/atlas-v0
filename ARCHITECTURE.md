@@ -170,27 +170,32 @@ na hidratação.
 Não há cache de aplicação — cada carregamento da home é uma query nova ao Supabase
 (`revalidate = 0`, `dynamic = 'force-dynamic'`).
 
-### 4.2 Importação de CSV (dois passos, com o browser como intermediário)
+### 4.2 Importação de CSV (dois passos, ligados por um lote no banco)
 
 ```
-Passo 1 — prévia (somente leitura, nada é gravado):
+Passo 1 — prévia (nada entra em clientes nem em titulos):
   upload/page.tsx --POST--> /api/upload-csv
     → parse (PapaParse) → mapeia colunas por alias
     → perfila a coluna de valor e a de vencimento (convenção numérica, ordem dia/mês)
     → normaliza valor/data/telefone com a decisão da coluna
     → valida linha a linha → checa duplicata (query só de leitura)
-    → responde JSON com `linhasValidas` + relatório (breakdown, colunas detectadas,
-      `leituraDetectada` — como valor e data foram lidos —, erros)
-  upload/page.tsx guarda `linhasValidas` em estado do componente (useState, no browser)
+    → apaga prévias em 'previa' com mais de 24h (as linhas vão por cascata)
+    → grava o LOTE: importacoes (status 'previa', leitura em jsonb) + importacao_linhas
+      em inserts de 500; falhou no meio → apaga o lote e responde erro
+    → responde JSON com `importacaoId` + `amostra` (8 linhas) + relatório (breakdown, colunas
+      detectadas, `leituraDetectada`, erros)
 
 Passo 2 — confirmação (grava no banco, EM LOTE):
   upload/page.tsx --POST--> /api/upload-csv/confirmar
-    body: { linhas: linhasValidas }   ← as MESMAS linhas devolvidas no passo 1, reenviadas
-    → revalida cada linha (validarLinhaRecebida)
+    body: { importacaoId }
+    → reserva: update status='confirmando' where id and status in ('previa','interrompida')
+      — 0 linhas = outra confirmação, já confirmada ou expirada → 409/404 com o motivo
+    → lê importacao_linhas do lote (lerPaginado) e revalida cada uma (validarLinhaRecebida)
     → upsert de clientes em lotes de 500 (chave: telefone), deduplicados por telefone
     → lê títulos 'aberto' dos clientes envolvidos, em lotes de 100 ids, paginado
     → planejarImportacao decide EM MEMÓRIA quem inserir e quem é duplicata
-    → insert de títulos em lotes de 500
+    → insert de títulos em lotes de 500, cada um com importacao_id + importacao_linha
+    → fecha o lote: 'confirmada' (e apaga as linhas encenadas) ou 'interrompida'
     → responde { resultado, count, duplicatas, naoGravadas, errors, message }
 ```
 
@@ -248,13 +253,14 @@ dos títulos, então pode sobrar cliente sem título nenhum. Ele não aparece em
 reaproveita pelo telefone.
 
 **Na tela** (`upload/page.tsx`): as duas chamadas passam por `lib/resposta-http.ts::chamarApi`, e a
-prévia mostra, além das contagens, uma amostra das primeiras linhas de `linhasValidas` como o
+prévia mostra, além das contagens, a `amostra` das primeiras linhas como o
 servidor as leu — o lugar de perceber um valor ou uma data interpretados errado antes de gravar.
 Erro da confirmação que não traz relatório aparece na própria prévia, ao lado do botão; o 503 com
 relatório continua indo para a tela de resultado.
 
-O dado que será persistido sai do servidor (passo 1), passa pelo browser e volta ao servidor
-(passo 2) — por isso **não é confiável**. Os dois passos aplicam a mesma
+Até 2026-12-08 o dado a persistir saía do servidor (passo 1), passava pelo browser e voltava
+(passo 2), e por isso **não era confiável**. Agora ele fica no banco, no lote, e o browser só
+escolhe qual lote confirmar — mas a revalidação nas duas pontas continua. Os dois passos aplicam a mesma
 `lib/csv-import.ts::validarLinhaRecebida`: o passo 1 como portão final antes de prometer ao
 usuário "N títulos prontos", o passo 2 como borda de confiança antes de gravar. Chamar a mesma
 função nos dois lugares garante por construção que a prévia nunca aprove uma linha que a gravação
@@ -539,7 +545,7 @@ deles.
 
 - Sem camada de repositório: mudar um nome de coluna ou tabela exige busca manual em todos os
   arquivos que chamam `lib/supabase.ts`. Decisão consciente, não um descuido — ver §12.
-- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **269 casos**, todos
+- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **280 casos**, todos
   em `src/lib/`. Cobrem score e categorização (`prioridade`), parsing e planejamento do lote
   (`csv-import`), apuração (`recuperacao`), classificação de falha e paginação por cursor
   (`supabase-io`), a máquina de estados de conflito (`importacao`), a assinatura/expiração do

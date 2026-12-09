@@ -60,7 +60,10 @@ interface PreviewResult {
     futuros: BreakdownGroup;
   };
   totalValor: number;
-  linhasValidas: LinhaValida[];
+  /** O lote gravado pela prévia; a confirmação manda só este id. Nulo quando não há o que importar. */
+  importacaoId: string | null;
+  /** As primeiras linhas lidas, para a pessoa conferir a leitura. As demais ficam no lote. */
+  amostra: LinhaValida[];
 }
 
 interface ConfirmResult {
@@ -211,8 +214,8 @@ export default function UploadPage() {
 
     // Antes: `await res.json()` sem tratamento. Sem sessão, a resposta é um
     // 404 em texto puro (ver lib/resposta-http.ts), o parse lançava e o botão
-    // ficava em "Analisando..." para sempre. A análise nunca grava nada, então
-    // qualquer falha aqui é segura de repetir.
+    // ficava em "Analisando..." para sempre. A análise só grava o lote da
+    // prévia — nada na fila —, então qualquer falha aqui é segura de repetir.
     const leitura = await chamarApi<PreviewResult>('/api/upload-csv', { method: 'POST', body: formData });
 
     if (leitura.tipo === 'ok') {
@@ -233,7 +236,7 @@ export default function UploadPage() {
     const leitura = await chamarApi<ConfirmResult>('/api/upload-csv/confirmar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ linhas: result.linhasValidas }),
+      body: JSON.stringify({ importacaoId: result.importacaoId }),
     });
 
     // 503 com `resultado` é indisponibilidade da dependência, não CSV inválido:
@@ -266,7 +269,7 @@ export default function UploadPage() {
     <Pagina>
       <CabecalhoPagina
         titulo="Importar planilha"
-        descricao="Suba um CSV de contas a receber. Nada é gravado antes da sua confirmação."
+        descricao="Suba um CSV de contas a receber. Nada entra na fila antes da sua confirmação."
       />
 
       {confirmResult ? (
@@ -345,7 +348,7 @@ export default function UploadPage() {
               {loading ? 'Analisando…' : 'Analisar planilha'}
             </Botao>
             <p className="text-legenda text-texto-suave text-center">
-              A análise só lê o arquivo. Nada é gravado até você confirmar na próxima etapa.
+              A análise só lê o arquivo. Nada entra na fila até você confirmar na próxima etapa.
             </p>
           </form>
 
@@ -415,14 +418,14 @@ function Previa({
   const [todasIgnoradas, setTodasIgnoradas] = useState(false);
   const totalIgnoradas = result.linhasIgnoradas.length;
   const temProblemas = totalIgnoradas > 0 || result.duplicatas > 0;
-  const amostra = result.linhasValidas.slice(0, LINHAS_NA_AMOSTRA);
+  const amostra = result.amostra.slice(0, LINHAS_NA_AMOSTRA);
   const ignoradasVisiveis = todasIgnoradas
     ? result.linhasIgnoradas
     : result.linhasIgnoradas.slice(0, IGNORADAS_VISIVEIS);
 
   return (
     <div className="space-y-4">
-      <Aviso tom="atencao" titulo="Prévia: nada foi gravado ainda">
+      <Aviso tom="atencao" titulo="Prévia: nada entrou na fila ainda">
         Confira os números e a amostra abaixo. Só o botão &ldquo;Confirmar importação&rdquo; grava no banco.
       </Aviso>
 

@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 269 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 280 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 269 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 280 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -54,7 +54,7 @@ O problema que ele resolve é simples e comum: **quem ligar primeiro hoje?** Sem
 
 O Atlas faz tudo isso automaticamente:
 
-1. Você sobe uma planilha CSV, revisa uma prévia (nada é gravado ainda) e confirma a importação.
+1. Você sobe uma planilha CSV, revisa uma prévia (nada entra na fila ainda) e confirma a importação.
 2. O sistema calcula quem tem prioridade (baseado em dias de atraso e valor em risco).
 3. Exibe uma fila ordenada com a mensagem de cobrança já escrita para cada cliente.
 4. Com um clique você abre o WhatsApp com a mensagem pronta.
@@ -158,7 +158,7 @@ Tela para subir um arquivo CSV com os títulos de cobrança.
 **Como funciona o upload (duas etapas — prévia e confirmação):**
 
 1. Você arrasta o arquivo `.csv` para a tela ou clica para escolher. O sistema mostra um preview local instantâneo (linhas detectadas e separador). Planilha do Excel (`.xlsx`) é recusada na hora, com a instrução de salvar como CSV; `.txt` com separador é aceito.
-2. Ao clicar em **"Analisar planilha"**, o arquivo é processado no servidor — mas **nada é gravado no banco ainda**. Essa etapa é só leitura: valida cada linha, detecta duplicatas contra o que já existe no sistema e monta uma prévia.
+2. Ao clicar em **"Analisar planilha"**, o arquivo é processado no servidor — mas **nada entra na fila ainda**. Essa etapa valida cada linha, detecta duplicatas contra o que já existe no sistema, monta uma prévia e guarda o que leu como um lote de importação, à espera da confirmação. Uma prévia não confirmada é descartada depois de 24 horas.
 3. A prévia mostra: quantos títulos estão prontos pra importar, quantas duplicatas e linhas ignoradas, quais colunas foram identificadas, o separador detectado, uma **análise financeira** do que seria importado (quanto já está vencido, quanto vence em até 3 dias, quanto é vencimento futuro) e uma **amostra das primeiras linhas como o sistema as leu** — cliente, telefone, valor e vencimento. A amostra é o lugar de perceber, antes de gravar, um valor ou uma data lidos errado.
 4. Você revisa e só então clica em **"Confirmar importação"** — é nesse momento que clientes e títulos são de fato gravados no banco. A checagem de duplicata é refeita nesse passo por segurança.
 5. O relatório final mostra quantos títulos foram importados, duplicatas ignoradas e eventuais erros de gravação.
@@ -392,6 +392,25 @@ titulos
   resolvido_em     TIMESTAMPTZ (nullable — preenchido só ao virar 'pago';
                                 é a fonte da métrica de receita recuperada)
   criado_em        TIMESTAMP   (sem fuso, gravado em UTC)
+  importacao_id    UUID        (nullable, FK → importacoes, ON DELETE SET NULL —
+                                de que importação veio)
+  importacao_linha INTEGER     (nullable — de que linha do arquivo veio)
+
+importacoes                    (um por análise de arquivo)
+  id               UUID (PK)
+  status           TEXT  [previa | confirmando | confirmada | interrompida]
+  arquivo_nome     TEXT
+  total_linhas     INTEGER
+  linhas_validas   INTEGER
+  leitura          JSONB       (colunas reconhecidas, separador, como valor e data foram lidos)
+  criado_em        TIMESTAMPTZ
+  confirmada_em    TIMESTAMPTZ (nullable)
+
+importacao_linhas              (o que a prévia leu; apagadas ao confirmar)
+  id               UUID (PK)
+  importacao_id    UUID (FK → importacoes, ON DELETE CASCADE)
+  linha            INTEGER     (único por importação)
+  nome, telefone, valor, data_vencimento
 
 interacoes
   id               UUID (PK)
@@ -431,7 +450,7 @@ uma cobrança nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 269 casos em 11 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 280 casos em 11 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -456,7 +475,12 @@ Se o banco **já existia** antes desta versão, rode também, nesta ordem:
 ```
 supabase/migration-01-ciclo-operacional.sql
 supabase/migration-02-titulo-aberto-unico.sql
+supabase/migration-03-lote-de-importacao.sql
 ```
+
+A **03** cria o lote de importação: a prévia guarda o que leu e a confirmação lê de lá, e todo
+título importado passa a saber de que importação e de que linha veio. Não apaga nada. Sem ela, a
+importação para com a instrução de rodar este arquivo.
 
 A **01** adiciona `silenciado_ate` e `resolvido_em` em `titulos` — colunas que o `schema.sql` não
 cria em bancos existentes (ele usa `create table if not exists`). Sem elas, o card "Recuperado"
@@ -467,7 +491,7 @@ duas importações simultâneas do mesmo arquivo (duas abas, por exemplo) gravam
 duas vezes sem avisar. **Ela apaga duplicatas que já existam** no banco, preservando o histórico
 de interações delas — leia o cabeçalho do arquivo antes de rodar.
 
-O `schema.sql` cria as três tabelas (`clientes`, `titulos`, `interacoes`) e os índices necessários. O `rls.sql` habilita Row Level Security nelas — **passo obrigatório**: sem ele, qualquer pessoa que obtenha a URL do projeto e a chave anônima do Supabase consegue ler e escrever nas tabelas. Com RLS habilitado e nenhuma política criada, esse acesso fica bloqueado e o app continua funcionando porque fala com o banco pelo servidor, usando a `service_role`.
+O `schema.sql` cria as tabelas (`clientes`, `titulos`, `interacoes`, `importacoes`, `importacao_linhas`) e os índices necessários. O `rls.sql` habilita Row Level Security em todas — **passo obrigatório**: sem ele, qualquer pessoa que obtenha a URL do projeto e a chave anônima do Supabase consegue ler e escrever nas tabelas. Com RLS habilitado e nenhuma política criada, esse acesso fica bloqueado e o app continua funcionando porque fala com o banco pelo servidor, usando a `service_role`.
 
 ### 3. Variáveis de ambiente
 
@@ -537,7 +561,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 11 arquivos, 269 casos — deve passar em ~2s
+npm run test        # 12 arquivos, 280 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -547,7 +571,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  11 passed (11)
-      Tests  269 passed (269)
+      Tests  280 passed (280)
 ```
 
 ### 1. Testes automatizados
@@ -558,12 +582,13 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 
 | Arquivo | Casos | O que garante |
 |---|---|---|
-| `src/lib/csv-import.test.ts` | 77 | Normalização de valor, data e telefone; reconhecimento de colunas por alias; recusa de valor ambíguo; validação de linha; **paridade entre prévia e confirmação** (nada aprovado na prévia pode ser recusado na gravação); deduplicação e plano de importação |
+| `src/lib/csv-import.test.ts` | 100 | Normalização de valor, data e telefone; **formato decidido pela coluna**; reconhecimento de colunas por alias; recusa de valor ambíguo; validação de linha; **paridade entre prévia e confirmação** (nada aprovado na prévia pode ser recusado na gravação); deduplicação e plano de importação |
 | `src/lib/prioridade.test.ts` | 38 | Dias de atraso, categorização, score, agrupamento por cliente e o ciclo de vida (`estaNaFilaHoje`): quando promessa e silêncio devolvem o título à fila |
 | `src/lib/sessao.test.ts` | 25 | Cookie de sessão: assinatura válida, recusa de valor forjado ou adulterado, expiração verificada no servidor, vínculo com o segredo |
 | `src/lib/supabase-io.test.ts` | 20 | Política de acesso ao banco: prazo (timeout), classificação de falha de infraestrutura, paginação que busca **todas** as páginas |
 | `src/lib/resposta-http.test.ts` | 16 | Como o navegador lê a resposta de uma rota: sessão expirada (o desvio para `/login` chega como 200 com HTML), queda de rede e corpo que não é JSON nunca viram sucesso nem botão travado |
 | `src/lib/format.test.ts` | 15 | Formatação de exibição: plural, telefone, datas sem passar por fuso, `timestamp` do banco lido como UTC, rótulo de vencimento |
+| `src/lib/lote-importacao.test.ts` | 11 | Lote de importação: id válido, prazo da prévia, por que um lote não pode ser confirmado (já confirmado, em andamento, expirado) e reconhecer banco sem a migration-03 |
 | `src/lib/importacao.test.ts` | 14 | Gravação do lote: caminho normal, conflito de unicidade (duas importações simultâneas) e falhas que não são conflito |
 | `src/lib/contato.test.ts` | 13 | Último contato por cliente, o rótulo "hoje às 10:32" / "há 3 dias" e o de retorno à fila (promessa para hoje não é "vencida") |
 | `src/lib/recuperacao.test.ts` | 10 | Janela de 30 dias e soma da receita recuperada |
@@ -802,15 +827,18 @@ Se você criou o banco só com `schema.sql` num projeto que já existia, o card 
 `—` em vez de `R$ 0,00`, e registrar um resultado falha com erro explícito. Isso é o comportamento
 correto: zero seria uma afirmação falsa sobre dinheiro.
 
+Sem a **migration-03**, analisar um arquivo responde com a instrução de rodar
+`supabase/migration-03-lote-de-importacao.sql` — nada é gravado.
+
 ### 5. Checklist de aceitação
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 246/246 |
+| 1 | Suíte automatizada verde | `npm run test` → 280/280 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
-| 5 | Prévia não grava nada | Cenário 1, passo 2 |
+| 5 | Prévia não põe nada na fila (só guarda o lote) | Cenário 1, passo 2 |
 | 6 | Números da prévia = números do relatório | Cenário 1, passos 2–3 |
 | 7 | Prioridade correta na fila | Cenário 1, passo 4 |
 | 8 | Importar duas vezes não duplica | Cenário 3 |
@@ -882,7 +910,8 @@ supabase/
 ├── schema.sql                            # DDL — banco novo
 ├── rls.sql                               # Habilita RLS (rodar depois do schema)
 ├── migration-01-ciclo-operacional.sql    # Colunas do ciclo — bancos já existentes
-└── migration-02-titulo-aberto-unico.sql  # Índice único de título em aberto
+├── migration-02-titulo-aberto-unico.sql  # Índice único de título em aberto
+└── migration-03-lote-de-importacao.sql   # Lote de importação e origem de cada título
 
 teste.csv          # Planilha de exemplo — caso simples
 teste_varejo.csv   # Planilha de exemplo — caso realista (ERP, formatos misturados, linhas ruins)

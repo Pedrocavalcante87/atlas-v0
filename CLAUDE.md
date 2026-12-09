@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 269 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 280 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 269 casos, todos em src/lib/
+npm run test    # vitest — 280 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 269 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 280 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `sessao.ts` (assinatura, expiração e recusa de
@@ -284,6 +284,7 @@ src/
 │   ├── format.ts       # exibição pura: moeda, plural, datas, `instanteDoBanco`, rótulo de vencimento
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
+│   ├── lote-importacao.ts # domínio puro do lote: id, prazo da prévia, por que não dá para confirmar
 │   ├── recuperacao.ts  # misto: apuração pura + uma leitura
 │   ├── supabase-io.ts  # POLÍTICA de I/O: prazo, classificação de falha, paginação
 │   ├── supabase.ts     # client Supabase (service_role, servidor-only)
@@ -299,7 +300,8 @@ supabase/
 ├── schema.sql                            # DDL de banco NOVO — rodar primeiro
 ├── rls.sql                               # habilita RLS sem políticas — rodar depois do schema
 ├── migration-01-ciclo-operacional.sql    # silenciado_ate / resolvido_em (banco existente)
-└── migration-02-titulo-aberto-unico.sql  # índice único de título em aberto (banco existente)
+├── migration-02-titulo-aberto-unico.sql  # índice único de título em aberto (banco existente)
+└── migration-03-lote-de-importacao.sql   # lote de importação + origem do título (banco existente)
 ```
 
 Não existe camada de repositório/DAO: quem precisa de dado monta a query com `lib/supabase.ts`
@@ -455,9 +457,17 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   resposta (`leituraDetectada`) e na tela antes de confirmar. A confirmação não reparseia: recebe
   linhas já normalizadas, então não há como prévia e gravação lerem o mesmo texto de jeitos
   diferentes.
-- **Importação de CSV é sempre em duas chamadas**: `POST /api/upload-csv` só valida e retorna
-  prévia (nada é gravado); `POST /api/upload-csv/confirmar` recebe de volta as linhas que o
-  próprio browser guardou da prévia e só então grava. As duas pontas compartilham **duas** funções
+- **Importação de CSV é sempre em duas chamadas, e a segunda é por id de LOTE** (desde
+  2026-12-08, migration-03): `POST /api/upload-csv` valida, grava o que leu em `importacoes` +
+  `importacao_linhas` (status `previa`) e devolve `importacaoId` + uma amostra — **nada entra em
+  `clientes` nem em `titulos`**; `POST /api/upload-csv/confirmar` recebe só `{ importacaoId }`,
+  **reserva** o lote com um `update ... where status in ('previa','interrompida')` (atômico: a
+  segunda confirmação recebe 409, não grava de novo), lê as linhas do banco e só então grava.
+  Todo título importado nasce com `importacao_id` e `importacao_linha`. Lote que parou no meio fica
+  `interrompida` e pode ser confirmado de novo (a gravação é idempotente); confirmado, as linhas
+  encenadas são apagadas. Prévia não confirmada some na próxima análise depois de 24h
+  (`lib/lote-importacao.ts`), **só** em `previa` — apagar um lote `interrompida` zeraria a origem
+  dos títulos que ele já gravou. As duas pontas compartilham **duas** funções
   de `lib/csv-import.ts`, e é isso que garante que a prévia nunca prometa o que a gravação recusa:
   `validarLinhaRecebida` (o que é uma linha válida) e `planejarImportacao` (o que conta como
   duplicata, inclusive duplicata **dentro do próprio arquivo**). Mudou a regra? Mude só lá.
@@ -512,6 +522,8 @@ Cada um está garantido por mecanismo, não por disciplina de quem escreve o có
 | Reimportar o mesmo arquivo não duplica cobrança | Índice único + tratamento de 23505 como duplicata |
 | Prévia nunca aprova linha que a gravação vá recusar | `validarLinhaRecebida` chamada nas duas pontas |
 | Prévia e confirmação contam duplicata igual | `planejarImportacao` chamada nas duas pontas |
+| Confirmar o mesmo lote duas vezes não grava duas vezes | Reserva do lote por `update` condicional de status, atômico no Postgres; quem perde recebe 409 |
+| Todo título importado sabe de onde veio | `titulos.importacao_id` + `importacao_linha`, gravados no insert; `on delete set null` — apagar um lote nunca apaga dinheiro |
 | Falha de infraestrutura nunca é apresentada como erro do dado do usuário | `ehFalhaDeInfraestrutura` + `resultado: 'indisponivel'` |
 | Nenhuma requisição fica pendurada indefinidamente | Prazos de 8s/15s em `supabase-io.ts` |
 | `service_role` nunca chega ao navegador | Só `lib/supabase.ts` a lê; nenhum Client Component o importa |
@@ -636,7 +648,13 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
      rodar. Sem ela, duas importações simultâneas do mesmo arquivo gravam a mesma cobrança duas
      vezes, sem aviso — reproduzido: 40 linhas viraram 80 títulos com as duas respostas dizendo
      "0 duplicatas". A aplicação funciona sem o índice, só não tem a garantia.
-- RLS está habilitado nas 3 tabelas **sem nenhuma política** — isso bloqueia totalmente a chave
+  3. `supabase/migration-03-lote-de-importacao.sql` — tabelas `importacoes` e
+     `importacao_linhas`, colunas `titulos.importacao_id`/`importacao_linha`, RLS nas tabelas
+     novas. Não apaga nada. **Sem ela a importação para** — a prévia responde com a instrução de
+     rodar este arquivo (`faltaMigrationDoLote`), em vez de "o banco recusou a operação".
+- RLS está habilitado em **todas** as tabelas **sem nenhuma política** (tabela nova nasce com
+  `enable row level security` no mesmo arquivo que a cria — `importacao_linhas` tem nome e
+  telefone) — isso bloqueia totalmente a chave
   anônima (exposta no browser por design do Supabase). Todo acesso do app passa pela
   `SUPABASE_SERVICE_ROLE_KEY`, usada só em `lib/supabase.ts`, só no servidor. **Não crie política
   de RLS nem use a chave anônima no client** — isso quebraria o modelo de segurança atual.
@@ -658,9 +676,9 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
   expunha os dados sem controle de acesso, dependendo se `rls.sql` tinha sido aplicado. Se
   `SUPABASE_SERVICE_ROLE_KEY` não estiver em `.env.local`, toda rota que toca o banco lança um erro
   explícito em vez de falhar silenciosamente — normal em ambiente novo, preencha a variável.
-- `POST /api/upload-csv/confirmar` agora revalida cada linha recebida
-  (`lib/csv-import.ts::validarLinhaRecebida`) antes de gravar — não confia mais só em "é um array
-  não vazio". Se mudar o formato de uma linha em `lib/csv-import.ts::LinhaImportacao`, atualize o
+- `POST /api/upload-csv/confirmar` não recebe mais linhas do navegador, só o id do lote, e lê as
+  linhas do banco. Ainda assim revalida cada uma (`lib/csv-import.ts::validarLinhaRecebida`) antes
+  de gravar — a regra é uma só nas duas pontas. Se mudar o formato de uma linha em `lib/csv-import.ts::LinhaImportacao`, atualize o
   validador junto, senão a confirmação passa a rejeitar dados legítimos.
 - `DELETE /api/dados?modo=tudo` exige `{ confirmacao: "EXCLUIR TUDO" }` no corpo, além da senha do
   app. A tela só envia a frase **depois que a pessoa a digita** — até 2026-09-23 ela a enviava

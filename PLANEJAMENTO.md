@@ -24,7 +24,7 @@
 | **Fase 1 — implementação**                            | ⬜ não planejada                      | —          |
 | Fases 2 e 3                                           | ⬜ direção esboçada, sem planejamento | —          |
 | Trilha de UI/UX (exceção pedida pelo usuário, §14)    | ✅ implementada                       | 2026-09-23 |
-| **Autonomia para a sequência rumo ao vendável (§14)** | ✱ em andamento — etapa 1 de 4         | 2026-12-08 |
+| **Autonomia para a sequência rumo ao vendável (§14)** | ✱ em andamento — etapas 1 e 2 de 4    | 2026-12-08 |
 
 **Atualização de 2026-12-08**: o usuário deu autonomia para executar a sequência de quatro
 etapas registrada na §14 ("Autonomia para chegar ao vendável"). O texto abaixo é o estado
@@ -120,7 +120,7 @@ nem coluna.
 **Gravação sob conflito**: `src/lib/importacao.ts` — máquina de estados com I/O injetado
 (`Portas`), traduz SQLSTATE 23505 como duplicata e concilia contra o banco antes de reportar perda.
 
-**Testes**: 269 casos, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
+**Testes**: 280 casos, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
 2026-08-12). Rotas, Server Actions e componentes seguem sem cobertura automatizada; a verificação
 deles é manual e, para interface, também visual num navegador real (ver CLAUDE.md §Comandos).
 
@@ -274,6 +274,11 @@ disparam não foi medido. A Fase 0 responde.
 - As linhas validadas trafegam pelo browser (`src/app/upload/page.tsx` → `useState` → POST), então
   o payload cresce com o arquivo (teto de 20.000 linhas) e a fronteira de confiança precisa ser
   redefendida linha a linha a cada confirmação.
+
+> **Resolvido em parte em 2026-12-08** — [FATO]: existe registro de importação (`importacoes`,
+> com a leitura usada em `leitura` jsonb) e todo título importado aponta para o lote e a linha de
+> origem. As linhas não trafegam mais pelo browser. **O desfazer ainda não existe** — é a etapa 4
+> da §14, e agora tem onde se apoiar. Títulos importados antes da migration-03 não têm origem.
 
 **Este é o bloqueio estrutural mais importante para a direção pretendida.** No momento em que o
 mapeamento deixa de ser fixo — por escolha humana **ou** por sugestão de modelo — reverter uma
@@ -648,7 +653,9 @@ versão de teste antes. Decisões tomadas nessa conversa, em vigor:
   de mapeamento é necessária para vender a um estranho independentemente da frequência medida.
 - **[DECISÃO]** Sequência, um PR por etapa, cada uma entregando valor sozinha:
   1. `fix/formato-por-coluna` — §5.3 pela raiz. **Feito nesta data** (ver §5.3).
-  2. `feature/lote-de-importacao` — lote persistido + proveniência por linha (§5.4).
+  2. `feature/lote-de-importacao` — lote persistido + proveniência por linha (§5.4). **Feito em
+     2026-12-08** (migration-03): a confirmação é por id do lote, e todo título importado guarda
+     `importacao_id` e `importacao_linha`.
   3. `feature/tela-de-mapeamento` — a porta deixa de fechar (§5.1), com memória por assinatura
      de cabeçalho; expõe na prévia a fusão de clientes por telefone (§12.4).
   4. `feature/desfazer-importacao` — sem nunca apagar título já pago (§9/#7).
