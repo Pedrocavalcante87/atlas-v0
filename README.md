@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 297 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 310 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 297 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 310 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -293,6 +293,25 @@ Painel administrativo com visão geral do banco de dados e opções de limpeza. 
 - Valor vencido (mesma conta da lista do dia) e Total em aberto (inclui o que ainda vai vencer)
 - Recuperado — soma dos títulos pagos nos últimos 30 dias
 
+**Importações — desfazer uma importação errada:**
+
+A tela lista as últimas 20 importações confirmadas (e as que pararam no meio), com o estado de
+cada uma. **"Desfazer"** tira da fila o que aquela importação trouxe, com uma regra que não abre
+exceção:
+
+- Sai só o título que continua **exatamente como a importação deixou**: em aberto e sem nenhuma
+  mensagem registrada.
+- **Título pago fica.** Apagar seria destruir a prova de dinheiro recebido.
+- **Título com cobrança registrada fica** (mensagem enviada, promessa, sem resposta): o histórico
+  é a prova de que a cobrança aconteceu.
+- Cliente que ficar sem nenhum título sai junto. Nome de cliente que a importação trocou **não**
+  volta ao anterior — o nome antigo não foi guardado.
+
+Antes de apagar, a confirmação diz quantos títulos saem e quanto dinheiro, e quantos ficam e por
+quê. Depois, o relatório diz o que o banco de fato fez. Desfeita, a importação não pode ser
+confirmada de novo nem desfeita outra vez; para trazer os títulos de volta, importe o arquivo de
+novo. A escolha de colunas daquela importação deixa de ser lembrada.
+
 **Ações de limpeza:**
 
 | Ação | O que remove |
@@ -412,13 +431,14 @@ titulos
 
 importacoes                    (um por análise de arquivo)
   id               UUID (PK)
-  status           TEXT  [previa | confirmando | confirmada | interrompida]
+  status           TEXT  [previa | confirmando | confirmada | interrompida | desfeita]
   arquivo_nome     TEXT
   total_linhas     INTEGER
   linhas_validas   INTEGER
   leitura          JSONB       (colunas reconhecidas, separador, como valor e data foram lidos)
   criado_em        TIMESTAMPTZ
   confirmada_em    TIMESTAMPTZ (nullable)
+  desfeita_em      TIMESTAMPTZ (nullable — quando a importação foi desfeita)
 
 importacao_linhas              (o que a prévia leu; apagadas ao confirmar)
   id               UUID (PK)
@@ -464,7 +484,7 @@ uma cobrança nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 297 casos em 13 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 310 casos em 14 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -490,7 +510,11 @@ Se o banco **já existia** antes desta versão, rode também, nesta ordem:
 supabase/migration-01-ciclo-operacional.sql
 supabase/migration-02-titulo-aberto-unico.sql
 supabase/migration-03-lote-de-importacao.sql
+supabase/migration-04-desfazer-importacao.sql
 ```
+
+A **04** cria a função `desfazer_importacao` e o status `desfeita`. Não apaga nada. Sem ela, o
+botão "Desfazer" em Gerenciar dados responde com a instrução de rodar este arquivo.
 
 A **03** cria o lote de importação: a prévia guarda o que leu e a confirmação lê de lá, e todo
 título importado passa a saber de que importação e de que linha veio. Não apaga nada. Sem ela, a
@@ -575,7 +599,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 13 arquivos, 297 casos — deve passar em ~2s
+npm run test        # 14 arquivos, 310 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -584,8 +608,8 @@ npm run build       # build de produção completo
 Saída esperada do `npm run test`:
 
 ```
- Test Files  11 passed (11)
-      Tests  297 passed (297)
+ Test Files  14 passed (14)
+      Tests  310 passed (310)
 ```
 
 ### 1. Testes automatizados
@@ -603,6 +627,7 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 | `src/lib/resposta-http.test.ts` | 16 | Como o navegador lê a resposta de uma rota: sessão expirada (o desvio para `/login` chega como 200 com HTML), queda de rede e corpo que não é JSON nunca viram sucesso nem botão travado |
 | `src/lib/format.test.ts` | 15 | Formatação de exibição: plural, telefone, datas sem passar por fuso, `timestamp` do banco lido como UTC, rótulo de vencimento |
 | `src/lib/mapeamento.test.ts` | 17 | Mapeamento de colunas: assinatura do cabeçalho (ordem não importa, coluna a mais importa), mapeamento escolhido na tela (coluna inexistente, campo faltando, a mesma coluna para dois campos), exemplos por coluna e telefones que juntam nomes diferentes |
+| `src/lib/desfazer-importacao.test.ts` | 13 | Desfazer importação: o que sai (só aberto sem histórico) e o que fica (pago, com cobrança registrada), com o valor; quais estados podem ser desfeitos; relatório da função do banco lido sem inventar número; banco sem a migration-04 |
 | `src/lib/lote-importacao.test.ts` | 11 | Lote de importação: id válido, prazo da prévia, por que um lote não pode ser confirmado (já confirmado, em andamento, expirado) e reconhecer banco sem a migration-03 |
 | `src/lib/importacao.test.ts` | 14 | Gravação do lote: caminho normal, conflito de unicidade (duas importações simultâneas) e falhas que não são conflito |
 | `src/lib/contato.test.ts` | 13 | Último contato por cliente, o rótulo "hoje às 10:32" / "há 3 dias" e o de retorno à fila (promessa para hoje não é "vencida") |
@@ -843,13 +868,15 @@ Se você criou o banco só com `schema.sql` num projeto que já existia, o card 
 correto: zero seria uma afirmação falsa sobre dinheiro.
 
 Sem a **migration-03**, analisar um arquivo responde com a instrução de rodar
-`supabase/migration-03-lote-de-importacao.sql` — nada é gravado.
+`supabase/migration-03-lote-de-importacao.sql` — nada é gravado. Sem a **migration-04**, desfazer
+uma importação responde com a instrução de rodar `supabase/migration-04-desfazer-importacao.sql` —
+nada é removido.
 
 ### 5. Checklist de aceitação
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 297/297 |
+| 1 | Suíte automatizada verde | `npm run test` → 310/310 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -926,7 +953,8 @@ supabase/
 ├── rls.sql                               # Habilita RLS (rodar depois do schema)
 ├── migration-01-ciclo-operacional.sql    # Colunas do ciclo — bancos já existentes
 ├── migration-02-titulo-aberto-unico.sql  # Índice único de título em aberto
-└── migration-03-lote-de-importacao.sql   # Lote de importação e origem de cada título
+├── migration-03-lote-de-importacao.sql   # Lote de importação e origem de cada título
+└── migration-04-desfazer-importacao.sql  # Desfazer uma importação (função no banco)
 
 teste.csv          # Planilha de exemplo — caso simples
 teste_varejo.csv   # Planilha de exemplo — caso realista (ERP, formatos misturados, linhas ruins)
