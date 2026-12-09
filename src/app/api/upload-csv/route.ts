@@ -3,7 +3,6 @@ import Papa from 'papaparse';
 import { supabase } from '@/lib/supabase';
 import { calcularDiasAtraso, categorizarTitulo } from '@/lib/prioridade';
 import {
-  COLUMN_ALIASES,
   detectarMapeamentoColunas,
   normalizarValor,
   motivoValorRecusado,
@@ -19,7 +18,17 @@ import {
   emLotes,
   type TituloExistente,
 } from '@/lib/csv-import';
-import { gravar, lerPaginado, SupabaseIndisponivelError } from '@/lib/supabase-io';
+import { gravar, ler, lerPaginado, SupabaseIndisponivelError } from '@/lib/supabase-io';
+import {
+  assinaturaDoCabecalho,
+  validarMapeamento,
+  mapeamentoCompleto,
+  amostrasPorColuna,
+  fusoesPorTelefone,
+  CAMPOS,
+  type Mapeamento,
+  type OrigemDoMapeamento,
+} from '@/lib/mapeamento';
 import {
   limiteDaPrevia,
   faltaMigrationDoLote,
@@ -154,6 +163,47 @@ async function gravarLote(
   return { ok: true, id };
 }
 
+/**
+ * O mapeamento confirmado da última vez que um arquivo com este cabeçalho foi
+ * importado, se houver e se ainda servir para estas colunas. Vem do próprio
+ * registro dos lotes (`importacoes.leitura`), não de uma tabela à parte: o que
+ * vale lembrar é exatamente o que alguém já confirmou e gravou.
+ *
+ * Não conseguir ler a memória não impede a prévia: sem ela, valem os aliases,
+ * e se eles não bastarem a tela pede o mapeamento — sempre com uma pessoa
+ * olhando antes de gravar. Esquecer é seguro; inventar não seria.
+ */
+async function mapeamentoLembrado(assinatura: string, headers: string[]): Promise<Mapeamento | null> {
+  try {
+    const r = await ler<{ leitura: { colunas?: unknown } }[]>(
+      (sinal) =>
+        supabase
+          .from('importacoes')
+          .select('leitura')
+          .eq('status', 'confirmada')
+          .eq('leitura->>assinatura', assinatura)
+          .order('confirmada_em', { ascending: false })
+          .limit(1)
+          .abortSignal(sinal),
+      'mapeamento lembrado',
+    );
+    const salvo = r.data[0]?.leitura?.colunas;
+    if (!salvo) return null;
+    const v = validarMapeamento(salvo, headers);
+    return v.ok ? v.mapeamento : null;
+  } catch (e) {
+    console.error('[upload-csv] memória de mapeamento indisponível:', e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+function rotuloDoSeparador(delimiter: string): string {
+  return delimiter === ';' ? 'ponto e vírgula (;)'
+    : delimiter === '\t' ? 'tab'
+    : delimiter === '|' ? 'pipe (|)'
+    : 'vírgula (,)';
+}
+
 export async function POST(request: NextRequest) {
   const formData = await request.formData();
   const file = formData.get('file') as File | null;
@@ -189,25 +239,47 @@ export async function POST(request: NextRequest) {
   }
 
   const headers = Object.keys(rows[0]);
-  const { mapping } = detectarMapeamentoColunas(headers);
+  const assinatura = assinaturaDoCabecalho(headers);
 
-  const naoMapeadas = Object.entries(mapping)
-    .filter(([, v]) => v === null)
-    .map(([k]) => k);
+  // ---- Qual coluna é qual: escolhido na tela > lembrado > aliases ----
+  // Ver lib/mapeamento.ts. Cabeçalho que ninguém reconhece não é mais 400:
+  // a prévia devolve as colunas com amostras e a tela pede a escolha.
+  let mapping: Mapeamento | null = null;
+  let origemMapeamento: OrigemDoMapeamento = 'automatico';
 
-  if (naoMapeadas.length > 0) {
-    return NextResponse.json(
-      {
-        error:
-          `Não foi possível identificar: ${naoMapeadas.join(', ')}.\n\n` +
-          `Colunas encontradas: ${headers.join(', ')}.\n\n` +
-          `Nomes aceitos para cada campo:\n` +
-          naoMapeadas
-            .map((c) => `• ${c}: ${COLUMN_ALIASES[c].slice(0, 5).join(', ')}...`)
-            .join('\n'),
-      },
-      { status: 400 },
-    );
+  const informado = formData.get('mapeamento');
+  if (typeof informado === 'string' && informado) {
+    let entrada: unknown;
+    try {
+      entrada = JSON.parse(informado);
+    } catch {
+      entrada = null;
+    }
+    const v = validarMapeamento(entrada, headers);
+    if (!v.ok) return NextResponse.json({ error: v.motivo }, { status: 400 });
+    mapping = v.mapeamento;
+    origemMapeamento = 'informado';
+  } else {
+    mapping = await mapeamentoLembrado(assinatura, headers);
+    if (mapping) origemMapeamento = 'lembrado';
+  }
+
+  const sugestao = detectarMapeamentoColunas(headers).mapping;
+  if (!mapping) mapping = mapeamentoCompleto(sugestao);
+
+  const colunasDoArquivo = headers;
+  const amostras = amostrasPorColuna(rows, headers);
+
+  if (!mapping) {
+    return NextResponse.json({
+      precisaMapeamento: true,
+      totalLinhas: rows.length,
+      separadorDetectado: rotuloDoSeparador(meta.delimiter),
+      colunasDoArquivo,
+      amostras,
+      sugestao,
+      faltando: CAMPOS.filter((c) => !sugestao[c]),
+    });
   }
 
   // ---- Passo 0: decidir o formato de valor e de data pela COLUNA ----
@@ -215,8 +287,8 @@ export async function POST(request: NextRequest) {
   // inteira às vezes decide (ver lib/csv-import.ts, "Formato decidido por
   // COLUNA"). A decisão é tomada uma vez, aqui, e aplicada a toda linha — e vai
   // na resposta para a pessoa ver antes de confirmar.
-  const perfilValor = perfilarColunaValor(rows.map((r) => r[mapping.valor!] ?? ''));
-  const perfilData = perfilarColunaData(rows.map((r) => r[mapping.data_vencimento!] ?? ''));
+  const perfilValor = perfilarColunaValor(rows.map((r) => r[mapping.valor] ?? ''));
+  const perfilData = perfilarColunaData(rows.map((r) => r[mapping.data_vencimento] ?? ''));
 
   // ---- Passo 1: parsear e validar cada linha (sem tocar no banco ainda) ----
   const linhasValidas: {
@@ -231,7 +303,7 @@ export async function POST(request: NextRequest) {
 
   for (const [i, row] of rows.entries()) {
     const linha = i + 2;
-    const nomeRaw = row[mapping.nome!]?.trim();
+    const nomeRaw = row[mapping.nome]?.trim();
     const nome = nomeRaw || `Linha ${linha}`;
 
     if (!nomeRaw) {
@@ -240,7 +312,7 @@ export async function POST(request: NextRequest) {
       continue;
     }
 
-    const telefoneRaw = row[mapping.telefone!]?.trim() ?? '';
+    const telefoneRaw = row[mapping.telefone]?.trim() ?? '';
     const rawDigits = telefoneRaw.replace(/\D/g, '');
     if (!rawDigits || rawDigits.length < 8) {
       linhasIgnoradas.push({ linha, nome, motivo: `Telefone inválido — "${telefoneRaw}"` });
@@ -249,7 +321,7 @@ export async function POST(request: NextRequest) {
     }
     const telefone = limparTelefone(telefoneRaw);
 
-    const valorRaw = row[mapping.valor!]?.trim() ?? '';
+    const valorRaw = row[mapping.valor]?.trim() ?? '';
     const valor = normalizarValor(valorRaw, perfilValor.convencao);
     if (isNaN(valor) || valor <= 0) {
       // A recusa de um valor ambíguo ("1.500") precisa dizer como resolver —
@@ -261,7 +333,7 @@ export async function POST(request: NextRequest) {
       continue;
     }
 
-    const dataRaw = row[mapping.data_vencimento!]?.trim() ?? '';
+    const dataRaw = row[mapping.data_vencimento]?.trim() ?? '';
     const dataVencimento = normalizarData(dataRaw, perfilData.ordem);
     if (!dataVencimento) {
       const motivo = motivoDataRecusada(dataRaw, perfilData);
@@ -305,15 +377,19 @@ export async function POST(request: NextRequest) {
   // de centenas de KB, que o PostgREST rejeitaria.
   const telefonesUnicos = [...new Set(linhasValidas.map((l) => l.telefone))];
   const clienteIdPorTelefone = new Map<string, string>();
+  const nomeCadastradoPorTelefone = new Map<string, string>();
   const titulosExistentes: TituloExistente[] = [];
 
   try {
     for (const lote of emLotes(telefonesUnicos, LOTE_IDS_EM_FILTRO)) {
-      const encontrados = await lerPaginado<{ id: string; telefone: string }>((s, apos, limite) => {
-        const base = supabase.from('clientes').select('id, telefone', { count: 'exact' }).in('telefone', lote);
+      const encontrados = await lerPaginado<{ id: string; telefone: string; nome: string }>((s, apos, limite) => {
+        const base = supabase.from('clientes').select('id, telefone, nome', { count: 'exact' }).in('telefone', lote);
         return (apos ? base.gt('id', apos) : base).order('id').limit(limite).abortSignal(s);
       }, 'clientes já cadastrados');
-      for (const c of encontrados) clienteIdPorTelefone.set(c.telefone, c.id);
+      for (const c of encontrados) {
+        clienteIdPorTelefone.set(c.telefone, c.id);
+        nomeCadastradoPorTelefone.set(c.telefone, c.nome);
+      }
     }
 
     for (const lote of emLotes([...clienteIdPorTelefone.values()], LOTE_IDS_EM_FILTRO)) {
@@ -392,11 +468,11 @@ export async function POST(request: NextRequest) {
       original === canonical ? original! : `"${original}" → ${canonical}`;
   }
 
-  const delimiterLabel =
-    meta.delimiter === ';' ? 'ponto e vírgula (;)'
-    : meta.delimiter === '\t' ? 'tab'
-    : meta.delimiter === '|' ? 'pipe (|)'
-    : 'vírgula (,)';
+  const delimiterLabel = rotuloDoSeparador(meta.delimiter);
+
+  // PLANEJAMENTO.md §12.4: o telefone continua sendo a chave do cliente, mas
+  // juntar nomes diferentes num cliente só deixa de ser silencioso.
+  const fusoes = fusoesPorTelefone(linhasParaImportar, nomeCadastradoPorTelefone);
 
   const totalValor = breakdown.vencidos.valor + breakdown.preventivos.valor + breakdown.futuros.valor;
   const leituraDetectada = descreverLeitura(perfilValor, perfilData);
@@ -408,6 +484,8 @@ export async function POST(request: NextRequest) {
   if (linhasParaImportar.length > 0) {
     const lote = await gravarLote(file.name, rows.length, linhasParaImportar, {
       colunas: mapping,
+      assinatura,
+      origem: origemMapeamento,
       separador: meta.delimiter,
       valor: perfilValor,
       data: perfilData,
@@ -426,6 +504,12 @@ export async function POST(request: NextRequest) {
     colunasDetectadas,
     separadorDetectado: delimiterLabel,
     leituraDetectada,
+    origemMapeamento,
+    mapeamento: mapping,
+    // Para a tela poder abrir "Alterar colunas" sem analisar o arquivo de novo.
+    colunasDoArquivo,
+    amostras,
+    fusoes,
     breakdown,
     totalValor,
     // A confirmação manda só este id; as linhas ficam no banco, no lote.

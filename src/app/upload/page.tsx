@@ -12,6 +12,14 @@ import KpiCard from '@/components/ui/KpiCard';
 import Badge from '@/components/ui/Badge';
 import { Botao, estiloBotao } from '@/components/ui/Botao';
 import { IconeArquivo, IconeImportar } from '@/components/ui/Icone';
+import {
+  CAMPOS,
+  ROTULO_DO_CAMPO,
+  type Campo,
+  type Mapeamento,
+  type OrigemDoMapeamento,
+  type FusaoPorTelefone,
+} from '@/lib/mapeamento';
 
 // ---------------------------------------------------------------------------
 // Importação de planilha — dois passos, e o fluxo NÃO mudou nesta tela:
@@ -22,6 +30,11 @@ import { IconeArquivo, IconeImportar } from '@/components/ui/Icone';
 // O que mudou foi o que a prévia MOSTRA: além das contagens, uma amostra das
 // linhas como o sistema as leu. É a única chance de o usuário perceber que um
 // valor ou uma data foi interpretado errado antes de gravar.
+//
+// Desde a etapa 3 (PLANEJAMENTO.md §14) há um passo a mais, só quando preciso:
+// se o sistema não reconhece as colunas, a análise devolve `precisaMapeamento`
+// e a tela pede para a pessoa escolher qual coluna é qual. O arquivo é
+// reenviado com a escolha; nada é gravado até a confirmação, como antes.
 // ---------------------------------------------------------------------------
 
 interface BreakdownGroup {
@@ -64,6 +77,30 @@ interface PreviewResult {
   importacaoId: string | null;
   /** As primeiras linhas lidas, para a pessoa conferir a leitura. As demais ficam no lote. */
   amostra: LinhaValida[];
+  /** Quem decidiu as colunas: a pessoa agora, a escolha lembrada, ou os nomes reconhecidos. */
+  origemMapeamento: OrigemDoMapeamento;
+  mapeamento: Mapeamento;
+  colunasDoArquivo: string[];
+  amostras: Record<string, string[]>;
+  /** Telefones que juntam nomes diferentes num cliente só (PLANEJAMENTO.md §12.4). */
+  fusoes: FusaoPorTelefone[];
+}
+
+/** A análise não soube qual coluna é qual e pede a escolha. Nada foi gravado. */
+interface PedidoDeMapeamento {
+  precisaMapeamento: true;
+  totalLinhas: number;
+  separadorDetectado: string;
+  colunasDoArquivo: string[];
+  amostras: Record<string, string[]>;
+  sugestao: Partial<Record<Campo, string | null>>;
+  faltando: Campo[];
+}
+
+type RespostaDaAnalise = PreviewResult | PedidoDeMapeamento;
+
+function pedeMapeamento(r: RespostaDaAnalise): r is PedidoDeMapeamento {
+  return (r as PedidoDeMapeamento).precisaMapeamento === true;
 }
 
 interface ConfirmResult {
@@ -167,10 +204,12 @@ export default function UploadPage() {
   const [error, setError] = useState('');
   const [sessaoExpirada, setSessaoExpirada] = useState(false);
   const [arrastando, setArrastando] = useState(false);
+  const [pedido, setPedido] = useState<PedidoDeMapeamento | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function handleFileSelect(selectedFile: File) {
     setResult(null);
+    setPedido(null);
     setConfirmResult(null);
     setError('');
     setSessaoExpirada(false);
@@ -202,24 +241,35 @@ export default function UploadPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    await analisar();
+  }
+
+  /** Envia o arquivo para análise; com `mapeamento`, as colunas são as escolhidas na tela. */
+  async function analisar(mapeamento?: Mapeamento) {
     if (!file) return;
     setLoading(true);
     setError('');
     setSessaoExpirada(false);
-    setResult(null);
     setConfirmResult(null);
 
     const formData = new FormData();
     formData.append('file', file);
+    if (mapeamento) formData.append('mapeamento', JSON.stringify(mapeamento));
 
     // Antes: `await res.json()` sem tratamento. Sem sessão, a resposta é um
     // 404 em texto puro (ver lib/resposta-http.ts), o parse lançava e o botão
     // ficava em "Analisando..." para sempre. A análise só grava o lote da
     // prévia — nada na fila —, então qualquer falha aqui é segura de repetir.
-    const leitura = await chamarApi<PreviewResult>('/api/upload-csv', { method: 'POST', body: formData });
+    const leitura = await chamarApi<RespostaDaAnalise>('/api/upload-csv', { method: 'POST', body: formData });
 
     if (leitura.tipo === 'ok') {
-      setResult(leitura.dados);
+      if (pedeMapeamento(leitura.dados)) {
+        setResult(null);
+        setPedido(leitura.dados);
+      } else {
+        setPedido(null);
+        setResult(leitura.dados);
+      }
     } else {
       setError(mensagemDeFalha(leitura, 'Não foi possível analisar o arquivo.'));
       setSessaoExpirada(leitura.tipo === 'sessao_expirada');
@@ -255,8 +305,25 @@ export default function UploadPage() {
     setConfirmando(false);
   }
 
+  /** "Alterar colunas" na prévia: volta à escolha, partindo do que foi usado. */
+  function alterarColunas() {
+    if (!result) return;
+    setPedido({
+      precisaMapeamento: true,
+      totalLinhas: result.totalLinhas,
+      separadorDetectado: result.separadorDetectado,
+      colunasDoArquivo: result.colunasDoArquivo,
+      amostras: result.amostras,
+      sugestao: result.mapeamento,
+      faltando: [],
+    });
+    setResult(null);
+    setError('');
+  }
+
   function reiniciar() {
     setResult(null);
+    setPedido(null);
     setConfirmResult(null);
     setError('');
     setSessaoExpirada(false);
@@ -274,6 +341,16 @@ export default function UploadPage() {
 
       {confirmResult ? (
         <RelatorioFinal result={confirmResult} onNovo={reiniciar} />
+      ) : pedido ? (
+        <FormMapeamento
+          pedido={pedido}
+          nomeDoArquivo={file?.name ?? ''}
+          erro={error}
+          sessaoExpirada={sessaoExpirada}
+          analisando={loading}
+          onAnalisar={analisar}
+          onCancelar={reiniciar}
+        />
       ) : result ? (
         <Previa
           result={result}
@@ -282,6 +359,7 @@ export default function UploadPage() {
           confirmando={confirmando}
           onConfirmar={handleConfirmar}
           onCancelar={reiniciar}
+          onAlterarColunas={alterarColunas}
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-5 md:items-start">
@@ -369,8 +447,9 @@ export default function UploadPage() {
               <p className="px-4 pb-3.5 text-legenda text-texto-suave leading-relaxed">
                 O nome da coluna não precisa ser exato: o sistema reconhece mais de 70 variações, como{' '}
                 <code className="font-mono">CLIENTE</code>, <code className="font-mono">CELULAR</code>,{' '}
-                <code className="font-mono">VL_TOTAL</code> e <code className="font-mono">VENCTO</code>. Colunas
-                desconhecidas são ignoradas.
+                <code className="font-mono">VL_TOTAL</code> e <code className="font-mono">VENCTO</code>. Se não
+                reconhecer, ele pergunta qual coluna é qual e lembra a sua escolha na próxima vez. Colunas a mais
+                são ignoradas.
               </p>
             </Painel>
           </aside>
@@ -407,6 +486,7 @@ function Previa({
   confirmando,
   onConfirmar,
   onCancelar,
+  onAlterarColunas,
 }: {
   result: PreviewResult;
   erro: string;
@@ -414,6 +494,7 @@ function Previa({
   confirmando: boolean;
   onConfirmar: () => void;
   onCancelar: () => void;
+  onAlterarColunas: () => void;
 }) {
   const [todasIgnoradas, setTodasIgnoradas] = useState(false);
   const totalIgnoradas = result.linhasIgnoradas.length;
@@ -445,13 +526,20 @@ function Previa({
         />
       </div>
 
+      {result.fusoes.length > 0 && <AvisoDeFusao fusoes={result.fusoes} />}
+
       <Painel
         id="arquivo"
         titulo="Arquivo"
         complemento={`${plural(result.totalLinhas, 'linha', 'linhas')} · separador ${result.separadorDetectado}`}
+        acoes={
+          <Botao variante="sutil" tamanho="sm" disabled={confirmando} onClick={onAlterarColunas}>
+            Alterar colunas
+          </Botao>
+        }
       >
         <div className="px-4 py-3">
-          <p className="text-legenda text-texto-suave mb-2">Colunas reconhecidas</p>
+          <p className="text-legenda text-texto-suave mb-2">{ORIGEM_DAS_COLUNAS[result.origemMapeamento]}</p>
           <ul className="flex flex-wrap gap-1.5">
             {Object.entries(result.colunasDetectadas).map(([canonica, lida]) => (
               <li key={canonica}>
@@ -602,6 +690,170 @@ function Previa({
           </Botao>
         )}
       </div>
+    </div>
+  );
+}
+
+const ORIGEM_DAS_COLUNAS: Record<OrigemDoMapeamento, string> = {
+  automatico: 'Colunas reconhecidas pelo nome',
+  lembrado: 'Colunas como você escolheu da última vez que importou este formato',
+  informado: 'Colunas que você escolheu',
+};
+
+// Telefone é a chave do cliente: o mesmo número com nomes diferentes vira UM
+// cliente, e a cobrança dos dois sai numa mensagem só. Pode ser a mesma pessoa
+// escrita de dois jeitos ou duas pessoas da mesma casa — só quem conhece os
+// clientes sabe. Âmbar, não vermelho: não impede a importação, pede atenção.
+const FUSOES_VISIVEIS = 5;
+
+function AvisoDeFusao({ fusoes }: { fusoes: FusaoPorTelefone[] }) {
+  const [todas, setTodas] = useState(false);
+  const visiveis = todas ? fusoes : fusoes.slice(0, FUSOES_VISIVEIS);
+  return (
+    <Aviso
+      tom="atencao"
+      titulo={`${plural(fusoes.length, 'telefone junta', 'telefones juntam')} nomes diferentes num cliente só`}
+    >
+      <p>
+        O telefone identifica o cliente. Com a importação, cada número abaixo vira um cliente só, com o último nome
+        do arquivo, e recebe uma cobrança só. Se forem pessoas diferentes, corrija o telefone no arquivo antes de
+        confirmar.
+      </p>
+      <ul className="mt-2 space-y-1">
+        {visiveis.map((f) => (
+          <li key={f.telefone}>
+            <span className="numero">{formatarTelefone(f.telefone)}</span>: {f.nomes.join(', ')}
+            {f.cadastrado !== undefined && (
+              <span className="text-texto-suave"> (hoje cadastrado como {f.cadastrado}; o nome será trocado)</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {fusoes.length > FUSOES_VISIVEIS && (
+        <Botao variante="sutil" tamanho="sm" className="mt-2" onClick={() => setTodas((v) => !v)}>
+          {todas ? 'Mostrar menos' : `Mostrar todos os ${fusoes.length}`}
+        </Botao>
+      )}
+    </Aviso>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Mapeamento — qual coluna do arquivo é cada campo. Aparece quando os nomes
+// não foram reconhecidos, ou quando a pessoa pede "Alterar colunas".
+// ---------------------------------------------------------------------------
+function FormMapeamento({
+  pedido,
+  nomeDoArquivo,
+  erro,
+  sessaoExpirada,
+  analisando,
+  onAnalisar,
+  onCancelar,
+}: {
+  pedido: PedidoDeMapeamento;
+  nomeDoArquivo: string;
+  erro: string;
+  sessaoExpirada: boolean;
+  analisando: boolean;
+  onAnalisar: (m: Mapeamento) => void;
+  onCancelar: () => void;
+}) {
+  const [escolha, setEscolha] = useState<Record<Campo, string>>(() => {
+    const inicial = {} as Record<Campo, string>;
+    for (const c of CAMPOS) inicial[c] = pedido.sugestao[c] ?? '';
+    return inicial;
+  });
+
+  // A mesma regra de lib/mapeamento.ts::validarMapeamento, adiantada para a
+  // tela não mandar uma escolha que o servidor vai recusar. Quem decide
+  // continua sendo o servidor.
+  const contagem = new Map<string, number>();
+  for (const c of CAMPOS) if (escolha[c]) contagem.set(escolha[c], (contagem.get(escolha[c]) ?? 0) + 1);
+  const repetida = (c: Campo) => !!escolha[c] && (contagem.get(escolha[c]) ?? 0) > 1;
+  const completa = CAMPOS.every((c) => escolha[c]) && !CAMPOS.some(repetida);
+
+  return (
+    <div className="space-y-4">
+      {pedido.faltando.length > 0 && (
+        <Aviso tom="atencao" titulo="Diga qual coluna é qual">
+          O sistema não reconheceu {pedido.faltando.length === CAMPOS.length ? 'as colunas' : 'todas as colunas'}{' '}
+          deste arquivo. Escolha abaixo; a escolha fica guardada e o próximo arquivo com estas mesmas colunas já
+          chega reconhecido. Nada foi gravado.
+        </Aviso>
+      )}
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (completa) onAnalisar(escolha);
+        }}
+      >
+        <Painel
+          id="mapeamento"
+          titulo="Colunas do arquivo"
+          complemento={`${nomeDoArquivo ? `${nomeDoArquivo} · ` : ''}${plural(pedido.totalLinhas, 'linha', 'linhas')} · separador ${pedido.separadorDetectado}`}
+        >
+          <div className="divide-y divide-borda">
+            {CAMPOS.map((campo) => {
+              const coluna = escolha[campo];
+              const amostra = coluna ? pedido.amostras[coluna] ?? [] : [];
+              const id = `campo-${campo}`;
+              return (
+                <div key={campo} className="px-4 py-3 grid gap-2 sm:grid-cols-[12rem_1fr] sm:items-start">
+                  <label htmlFor={id} className="text-corpo font-medium text-texto sm:pt-1.5">
+                    {ROTULO_DO_CAMPO[campo]}
+                  </label>
+                  <div>
+                    <select
+                      id={id}
+                      value={coluna}
+                      aria-invalid={repetida(campo) || undefined}
+                      onChange={(e) => setEscolha((atual) => ({ ...atual, [campo]: e.target.value }))}
+                      className={`w-full rounded-md border bg-superficie px-2.5 py-1.5 text-corpo text-texto ${
+                        repetida(campo) ? 'border-risco-600' : 'border-borda-forte'
+                      }`}
+                    >
+                      <option value="">Escolha uma coluna…</option>
+                      {pedido.colunasDoArquivo.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                    {repetida(campo) ? (
+                      <p className="mt-1 text-legenda text-risco-700">
+                        Esta coluna já foi escolhida para outro campo.
+                      </p>
+                    ) : amostra.length > 0 ? (
+                      <p className="mt-1 text-legenda text-texto-suave break-words">
+                        Ex.: {amostra.join(' · ')}
+                      </p>
+                    ) : coluna ? (
+                      <p className="mt-1 text-legenda text-texto-suave">Coluna vazia nas primeiras linhas.</p>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Painel>
+
+        {erro && (
+          <div className="mt-4">
+            <AvisoDeFalha erro={erro} sessaoExpirada={sessaoExpirada} />
+          </div>
+        )}
+
+        <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Botao type="button" variante="secundario" tamanho="lg" disabled={analisando} onClick={onCancelar}>
+            Cancelar e trocar arquivo
+          </Botao>
+          <Botao type="submit" variante="primario" tamanho="lg" disabled={!completa} carregando={analisando}>
+            {analisando ? 'Analisando…' : 'Ver prévia com estas colunas'}
+          </Botao>
+        </div>
+      </form>
     </div>
   );
 }
