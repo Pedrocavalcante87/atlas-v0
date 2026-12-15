@@ -25,6 +25,8 @@ import Aviso from '@/components/ui/Aviso';
 import Badge, { tomDaCategoria } from '@/components/ui/Badge';
 import { estiloBotao } from '@/components/ui/Botao';
 import { IconeTelefone } from '@/components/ui/Icone';
+import LinhaDoTempo from '@/components/LinhaDoTempo';
+import { montarLinhaDoTempo, type LoteParaLinhaDoTempo } from '@/lib/linha-do-tempo';
 
 export const metadata: Metadata = { title: 'Histórico do cliente' };
 
@@ -129,6 +131,28 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
   }
 
   if (!cliente) notFound();
+
+  // Os lotes de onde os títulos vieram, para a linha do tempo de cada um.
+  // Leitura à parte e sem derrubar a página: se falhar, cada título diz que a
+  // origem não pôde ser lida agora — o resto da tela (dinheiro, contatos) não
+  // depende dela. Nunca vira "sem origem", que seria afirmar uma coisa falsa.
+  const idsDeLote = [...new Set(titulos.map((t) => t.importacao_id).filter((v): v is string => !!v))];
+  let lotes: Map<string, LoteParaLinhaDoTempo> | 'indisponivel' = new Map();
+  if (idsDeLote.length > 0) {
+    try {
+      const lidos = await lerPaginado<LoteParaLinhaDoTempo>((s, apos, limite) => {
+        const base = supabase
+          .from('importacoes')
+          .select('id, arquivo_nome, status, criado_em, confirmada_em, desfeita_em, leitura', { count: 'exact' })
+          .in('id', idsDeLote);
+        return (apos ? base.gt('id', apos) : base).order('id').limit(limite).abortSignal(s);
+      }, 'lotes de importação do cliente');
+      lotes = new Map(lidos.map((l) => [l.id, l]));
+    } catch (e) {
+      console.error('[clientes/[id]] lotes de importação não puderam ser lidos:', e);
+      lotes = 'indisponivel';
+    }
+  }
 
   // A leitura veio ordenada por `id` (exigência da paginação por cursor).
   // Reaplica aqui a ordem que esta tela sempre teve: vencimento mais recente
@@ -244,6 +268,19 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
                       ))}
                     </ol>
                   )}
+
+                  <LinhaDoTempo
+                    dados={montarLinhaDoTempo(
+                      { ...titulo, importacao_id: titulo.importacao_id ?? null, importacao_linha: titulo.importacao_linha ?? null },
+                      interacoes,
+                      lotes === 'indisponivel'
+                        ? 'indisponivel'
+                        : titulo.importacao_id
+                          ? (lotes.get(titulo.importacao_id) ?? null)
+                          : null,
+                      dias,
+                    )}
+                  />
                 </li>
               );
             })}

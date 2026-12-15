@@ -127,7 +127,7 @@ nem coluna.
 **Gravação sob conflito**: `src/lib/importacao.ts` — máquina de estados com I/O injetado
 (`Portas`), traduz SQLSTATE 23505 como duplicata e concilia contra o banco antes de reportar perda.
 
-**Testes**: 319 casos em 2026-12-15, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
+**Testes**: 336 casos em 2026-12-15, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
 2026-08-12). Rotas, Server Actions e componentes seguem sem cobertura automatizada; a verificação
 deles é manual e, para interface, também visual num navegador real (ver CLAUDE.md §Comandos).
 
@@ -787,6 +787,33 @@ Descartado, e por quê: perfilar valor/data fora do TypeScript (§7); "0 interve
 meta da memória de formato (a confirmação é invariante, §4.2.4 — a memória elimina configuração,
 não confirmação); staging de linha crua antes da interpretação (reabre §12.7); embeddings sem caso
 de uso. A memória de formato que o RFC propunha já existe desde 2026-12-09 (etapa 3).
+
+### Trilha de auditoria da cobrança — 2026-12-15
+
+Pedido do usuário: "uma camada de proteção, para caso alguém cobre alguém errado e coloque a culpa
+no sistema — de onde o sistema tirou a informação, quase como uma linha do tempo". Plano entregue
+e aprovado no mesmo dia ("faça o que você recomenda").
+
+- **[FATO]** O Atlas não envia nada: abre `wa.me` com número e texto, e o envio acontece no
+  WhatsApp de quem clica. A trilha prova **o que o Atlas entregou** (número, nome, texto, origem),
+  nunca o que foi de fato enviado. Prometer mais seria a trilha mentindo.
+- **[FATO]** Lacunas encontradas: a linha lida era apagada ao confirmar (`importacao_linhas`); o
+  envio não guardava número, nome nem link; o resultado sobrescrevia a interação; o cálculo não
+  era guardado; nada é imutável ("Limpar tudo" e cascatas apagam `interacoes`); não existe "quem".
+- **[DECISÃO]** Etapa 1 — linha do tempo com o que já existe, sem migration. **Feita em
+  2026-12-15** (`lib/linha-do-tempo.ts`, "De onde veio isto" no histórico do cliente). O que não
+  está gravado aparece como lacuna, não como suposição.
+- **[DECISÃO]** Etapa 2 — fotografar no momento: o envio guarda número, nome, link, valor,
+  vencimento, categoria, dias e versão da regra; a linha do arquivo deixa de ser apagada e guarda
+  as células como vieram; o resultado vira linha nova. Não reabre o §12.7: guarda a **linha**, não
+  o arquivo, e só depois da interpretação (não é staging de linha crua antes dela).
+- **[DECISÃO]** Retenção: a linha original fica enquanto o lote existir. Prazo de expurgo não foi
+  definido; **[HIPÓTESE]** 5 anos (prescrição da cobrança de dívida líquida em instrumento
+  particular, CC art. 206 §5º I) — confirmar com quem entende de LGPD antes de implementar expurgo.
+- **[DECISÃO]** "Limpar tudo" não deve apagar a trilha. Hoje apaga (as cascatas de `titulos`
+  levam `interacoes`); a correção é a Etapa 3 (somente inserção no banco), ainda não autorizada.
+- **[FATO]** Em 2026-12-15 o usuário informou que é a única pessoa usando o sistema. "Quem fez"
+  fica **[ABERTO]**: sem login individual agora; reabrir quando houver segunda pessoa.
 
 ### Critério de entrada da Etapa 2
 
