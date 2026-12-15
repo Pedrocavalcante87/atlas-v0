@@ -1,0 +1,40 @@
+Cód.,Sacado,Cel,Vl. Aberto,Dt Vencto,Filial,Obs
+1001,Maria das Graças Oliveira,(11) 98765-4321,"2.350,90",15/10/2026,SP,fatura de outubro - atraso longo
+1002,   joão pereira da silva   ,11987654322,"R$ 1.200,00",2026-11-03,SP,data ISO e nome com espaços
+1003,ANA CLARA SOUZA,+55 21 99876-5432,780,25/11/2026,RJ,DDI com + e valor sem separador
+1004,Carlos Eduardo Lima,55 31 98888-7777,"1.500",12/11/2026,MG,"1.500 sem centavos: a coluna prova BR, deve virar 1500"
+1005,"Souza & Filhos Ltda, ME",(41) 3322-1100,"15.780,45",20-09-2026,PR,"fixo, vírgula no nome, data com hífen"
+1006,Fernanda Torres,(55) 99999-8888,"430,00",20261201,RS,DDD 55 de Santa Maria - NAO é DDI
+1007,Pedro Henrique,(11) 91234-5678,"980,5",10.12.2026,SP,um decimal e data com ponto
+1008,Luciana Mendes,11 9 8123-4567,"3.200,00",12/12/2026,SP,telefone com espaços soltos
+1009,"José ""Zé"" Almeida",(19) 99111-2233,"640,00",15/12/2026,SP,vence hoje - aspas no nome
+1010,Padaria Pão Quente,(85) 98777-6655,"2.100,00",17/12/2026,CE,preventivo
+1011,Renata Campos,(71) 98555-4433,"890,00",2027/01/05,BA,vence só em janeiro - fora da fila do dia
+1012,Marcos Vinícius,(62) 99444-3322,"1.234.567",30/11/2026,GO,dois pontos = milhar sem ambiguidade
+1013,Tânia Müller,(47) 99222-1100,"R$ 55,90",01/12/2026,SC,acentos e R$ colado
+1014,Zoë Ferreira,(21) 97777-8888,"12,00",14/12/2026,RJ,valor baixo
+1015,Bruno Tavares,(11) 96666-5555,"7.450,00",03/09/2026,SP,atraso bem longo
+
+1001,Maria das Graças Oliveira,(11) 98765-4321,"2.350,90",15/10/2026,SP,DUPLICATA exata da linha 1001
+1016,Maria G. Oliveira,(11) 98765-4321,"410,00",18/11/2026,SP,mesmo telefone com outro nome - fusão
+1017,MARIA DAS GRAÇAS OLIVEIRA,11987654321,"99,90",02/12/2026,SP,mesmo telefone e mesmo nome em outra caixa
+1018,Roberto Alves,(11) 95555-4444,"1.800,00",10/11/2026,SP,mesmo cliente com dois títulos
+1018,Roberto Alves,(11) 95555-4444,"620,00",28/11/2026,SP,segundo título do mesmo cliente
+1019,,(11) 94444-3333,"500,00",10/11/2026,SP,REJEITAR: nome em branco
+1020,Sem Telefone Ltda,sem telefone,"500,00",10/11/2026,SP,REJEITAR: telefone sem dígitos
+1021,Telefone Curto,9999-1111,"500,00",10/11/2026,SP,REJEITAR: fixo sem DDD (8 dígitos)
+1021,Celular Sem DDD,99999-8888,"500,00",10/11/2026,SP,REJEITAR: celular sem DDD (9 dígitos)
+1021,DDD Com Zero,011 98765-4321,"500,00",10/11/2026,SP,REJEITAR: prefixo de tronco 011
+1022,Valor Texto,(11) 93333-2222,abc,10/11/2026,SP,REJEITAR: valor não numérico
+1023,Valor Negativo,(11) 92222-1111,"-50,00",10/11/2026,SP,REJEITAR: valor negativo
+1024,Valor Zero,(11) 91111-0000,"0,00",10/11/2026,SP,REJEITAR: valor zero
+1025,Valor Vírgula Mil,(11) 98123-0001,"1,500",10/11/2026,SP,REJEITAR: 1500 em coluna BR vira R$ 1 vírgula 500
+1026,Valor Formato Torto,(11) 98123-0002,"1.500.00",10/11/2026,SP,REJEITAR: grupos que não são de três
+1027,Valor Vazio,(11) 98123-0003,,10/11/2026,SP,REJEITAR: sem valor
+1028,Data Impossivel,(11) 98123-0004,"300,00",32/13/2026,SP,REJEITAR: mês 13
+1029,Data Texto,(11) 98123-0005,"300,00",ontem,SP,REJEITAR: data em texto
+1030,Data Antiga,(11) 98123-0006,"300,00",12/03/2015,SP,REJEITAR: mais de 5 anos no passado
+1031,Data Vazia,(11) 98123-0007,"300,00",,SP,REJEITAR: sem data
+1032,Distribuidora de Alimentos e Bebidas Distribuidora de Alimentos e Bebidas Distribuidora de Alimentos e Bebidas Distribuidora de Alimentos e Bebidas Distribuidora de Alimentos e Bebidas Distribuidora de Alimentos e Bebidas Ltda,(11) 98123-0008,"300,00",10/11/2026,SP,REJEITAR: nome com mais de 200 caracteres
+1033,Linha Curta,(11) 98123-0009
+1034,Última da Lista,(11) 98123-0010,"215,35",11/12/2026,SP,última linha sem quebra no final

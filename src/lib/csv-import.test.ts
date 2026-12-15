@@ -8,6 +8,8 @@ import {
   perfilarColunaData,
   descreverLeitura,
   limparTelefone,
+  telefoneComFormaBrasileira,
+  validarTelefone,
   detectarMapeamentoColunas,
   dataEmFaixaRazoavel,
   validarLinhaRecebida,
@@ -211,6 +213,62 @@ describe('limparTelefone', () => {
   });
 });
 
+describe('validarTelefone', () => {
+  it('aceita celular e fixo, com ou sem DDI e pontuação', () => {
+    expect(validarTelefone('(11) 98765-4321')).toEqual({ ok: true, telefone: '5511987654321' });
+    expect(validarTelefone('+55 21 99876-5432')).toEqual({ ok: true, telefone: '5521998765432' });
+    expect(validarTelefone('(41) 3322-1100')).toEqual({ ok: true, telefone: '554133221100' });
+    expect(validarTelefone('55 31 98888-7777').ok).toBe(true);
+  });
+
+  it('aceita o DDD 55 (Santa Maria/RS) sem confundir com DDI', () => {
+    expect(validarTelefone('(55) 99999-8888')).toEqual({ ok: true, telefone: '5555999998888' });
+    expect(validarTelefone('5533334444')).toEqual({ ok: true, telefone: '555533334444' });
+  });
+
+  // O defeito: `limparTelefone` prefixava 55 e o total (10 ou 11) passava no
+  // teste de 10-15 dígitos, então o 55 virava um DDD que ninguém informou.
+  it('recusa celular e fixo SEM DDD, dizendo que falta o DDD', () => {
+    for (const raw of ['9999-1111', '99999-8888', '33334444', '9 8765 4321']) {
+      const r = validarTelefone(raw);
+      expect(r.ok, raw).toBe(false);
+      if (!r.ok) expect(r.motivo).toMatch(/sem DDD/);
+    }
+  });
+
+  it('recusa comprimento que não é de número brasileiro', () => {
+    for (const raw of ['119876543', '1198765432100', '1234567890123456', '551198765432100']) {
+      expect(validarTelefone(raw).ok, raw).toBe(false);
+    }
+  });
+
+  it('recusa DDD com zero (prefixo de tronco "011" ou DDD inexistente)', () => {
+    expect(validarTelefone('011 98765-4321').ok).toBe(false);
+    expect(validarTelefone('(01) 98765-4321').ok).toBe(false);
+    expect(validarTelefone('(10) 98765-4321').ok).toBe(false);
+  });
+
+  it('recusa celular de 11 dígitos que não começa em 9', () => {
+    expect(validarTelefone('(11) 88765-4321').ok).toBe(false);
+  });
+
+  it('recusa texto sem dígitos', () => {
+    const r = validarTelefone('sem telefone');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.motivo).toMatch(/Telefone inválido/);
+  });
+});
+
+describe('telefoneComFormaBrasileira', () => {
+  it('só aceita 55 + DDD + 8 ou 9 dígitos', () => {
+    expect(telefoneComFormaBrasileira('5511987654321')).toBe(true);
+    expect(telefoneComFormaBrasileira('551133334444')).toBe(true);
+    expect(telefoneComFormaBrasileira('5511987654')).toBe(false); // 10
+    expect(telefoneComFormaBrasileira('55119876543210')).toBe(false); // 14
+    expect(telefoneComFormaBrasileira('1198765432100')).toBe(false); // sem 55
+  });
+});
+
 describe('detectarMapeamentoColunas', () => {
   it('reconhece nomes de coluna canônicos', () => {
     const { mapping } = detectarMapeamentoColunas(['nome', 'telefone', 'valor', 'data_vencimento']);
@@ -265,6 +323,14 @@ describe('validarLinhaRecebida', () => {
     valor: 150.5,
     dataVencimento: new Date().toISOString().split('T')[0],
   };
+
+  it('recusa telefone sem a forma de número brasileiro, mesmo vindo já com 55 (corpo forjado ou lote antigo)', () => {
+    for (const telefone of ['5599991111', '55999998888', '5511987654', '551198765432100']) {
+      const r = validarLinhaRecebida({ ...linhaValida, telefone });
+      expect(r.ok, telefone).toBe(false);
+      if (!r.ok) expect(r.motivo).toMatch(/Telefone/);
+    }
+  });
 
   it('aceita uma linha bem formada', () => {
     const resultado = validarLinhaRecebida(linhaValida);
@@ -353,10 +419,14 @@ describe('paridade entre prévia e confirmação', () => {
     expect(validarLinhaRecebida(linha).ok).toBe(true);
   });
 
-  it('telefone de 8 dígitos (fixo sem DDD) vira 10 com o DDI e passa nos dois lados', () => {
+  // Antes este caso afirmava o contrário ("vira 10 com o DDI e passa"): o 55
+  // acrescentado era lido como DDD de Santa Maria/RS e a cobrança ia para um
+  // número que ninguém informou. Sem DDD a linha é recusada, nos dois lados.
+  it('telefone sem DDD (8 dígitos) é recusado na prévia e na gravação, com o mesmo veredito', () => {
     const linha = normalizarComoPrevia('Cliente', '33334444', '100', dataOk);
     expect(linha.telefone).toBe('5533334444');
-    expect(validarLinhaRecebida(linha).ok).toBe(true);
+    expect(validarLinhaRecebida(linha).ok).toBe(false);
+    expect(validarTelefone('33334444').ok).toBe(false);
   });
 
   it('telefone longo demais é recusado — e a prévia recusa junto, sem descarte silencioso', () => {

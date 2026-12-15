@@ -11,7 +11,7 @@ import {
   perfilarColunaValor,
   perfilarColunaData,
   descreverLeitura,
-  limparTelefone,
+  validarTelefone,
   dataEmFaixaRazoavel,
   validarLinhaRecebida,
   planejarImportacao,
@@ -313,13 +313,13 @@ export async function POST(request: NextRequest) {
     }
 
     const telefoneRaw = row[mapping.telefone]?.trim() ?? '';
-    const rawDigits = telefoneRaw.replace(/\D/g, '');
-    if (!rawDigits || rawDigits.length < 8) {
-      linhasIgnoradas.push({ linha, nome, motivo: `Telefone inválido — "${telefoneRaw}"` });
-      importErrors.push(`Linha ${linha}: telefone inválido — "${telefoneRaw}".`);
+    const resultadoTelefone = validarTelefone(telefoneRaw);
+    if (!resultadoTelefone.ok) {
+      linhasIgnoradas.push({ linha, nome, motivo: resultadoTelefone.motivo });
+      importErrors.push(`Linha ${linha}: ${resultadoTelefone.motivo}`);
       continue;
     }
-    const telefone = limparTelefone(telefoneRaw);
+    const telefone = resultadoTelefone.telefone;
 
     const valorRaw = row[mapping.valor]?.trim() ?? '';
     const valor = normalizarValor(valorRaw, perfilValor.convencao);
