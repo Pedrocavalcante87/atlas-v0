@@ -814,8 +814,14 @@ e aprovado no mesmo dia ("faça o que você recomenda").
 - **[DECISÃO]** Retenção: a linha original fica enquanto o lote existir. Prazo de expurgo não foi
   definido; **[HIPÓTESE]** 5 anos (prescrição da cobrança de dívida líquida em instrumento
   particular, CC art. 206 §5º I) — confirmar com quem entende de LGPD antes de implementar expurgo.
-- **[DECISÃO]** "Limpar tudo" não deve apagar a trilha. Hoje apaga (as cascatas de `titulos`
-  levam `interacoes`); a correção é a Etapa 3 (somente inserção no banco), ainda não autorizada.
+- **[DECISÃO]** "Limpar tudo" não apaga a trilha. Etapa 3, **feita em 2026-12-15**
+  (migration-06): `interacoes` é somente inserção por gatilho (só aceita preencher um resultado
+  vazio e o `set null` de título apagado), `titulo_id` virou `on delete set null`, e lote fora de
+  `previa` e suas linhas não podem ser apagados. "Limpar tudo" e "Limpar pagos" deixaram de apagar
+  `interacoes`. **[FATO]** Medido num Postgres 16 local: remarcar, apagar ou editar interação é
+  recusado; limpar títulos e clientes deixa as interações com `titulo_id` nulo; desfazer e a
+  limpeza de prévias continuam funcionando. **Limite**: o dono do banco pode desligar o gatilho;
+  contra isso nada na aplicação protege. Hash encadeado ficou fora por isso.
 - **[FATO]** Em 2026-12-15 o usuário informou que é a única pessoa usando o sistema. "Quem fez"
   fica **[ABERTO]**: sem login individual agora; reabrir quando houver segunda pessoa.
 
