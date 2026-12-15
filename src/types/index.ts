@@ -38,6 +38,18 @@ export interface Interacao {
   mensagem_enviada: string | null;
   data_envio: string;
   resultado: string | null;
+  /** Quando o resultado foi marcado (migration-05). */
+  resultado_em?: string | null;
+  // Fotografia do envio (migration-05, lib/fotografia.ts). Nulos em interação
+  // antiga e em resultado marcado sem envio.
+  telefone_destino?: string | null;
+  nome_destino?: string | null;
+  link_aberto?: string | null;
+  valor?: number | null;
+  data_vencimento?: string | null;
+  categoria?: string | null;
+  dias_atraso?: number | null;
+  regra_versao?: number | null;
 }
 
 export interface TituloComPrioridade extends Omit<Titulo, 'clientes'> {

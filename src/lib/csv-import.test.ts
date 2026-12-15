@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  provaDoPerfilDeValor,
+  provaDoPerfilDeData,
   normalizarValor,
   motivoValorRecusado,
   normalizarData,
@@ -805,5 +807,28 @@ describe('descreverLeitura', () => {
     expect(d.valor).toContain('brasileiro');
     expect(d.data).toContain('padrão');
     expect(descreverLeitura({ convencao: null, conflito: false }, { ordem: 'mdy', provada: true }).valor).toContain('recusados');
+  });
+});
+
+describe('provaDoPerfilDeValor / provaDoPerfilDeData', () => {
+  it('aponta a primeira célula que provou a convenção decidida', () => {
+    const celulas = ['1.500', '320,00', '2.350,90'];
+    const perfil = perfilarColunaValor(celulas);
+    expect(provaDoPerfilDeValor(celulas, perfil)).toEqual({ indice: 1, celula: '320,00' });
+  });
+
+  it('sem prova ou com conflito, não aponta nada', () => {
+    expect(provaDoPerfilDeValor(['1.500', '200'], perfilarColunaValor(['1.500', '200']))).toBeNull();
+    const misto = ['1.500,00', '1,500.00'];
+    expect(provaDoPerfilDeValor(misto, perfilarColunaValor(misto))).toBeNull();
+  });
+
+  it('data: aponta a célula em que um lado não pode ser mês', () => {
+    const br = ['03/04/2026', ' 25/11/2026 '];
+    expect(provaDoPerfilDeData(br, perfilarColunaData(br))).toEqual({ indice: 1, celula: '25/11/2026' });
+    const us = ['03/04/2026', '10/25/2026'];
+    expect(provaDoPerfilDeData(us, perfilarColunaData(us))).toEqual({ indice: 1, celula: '10/25/2026' });
+    const semProva = ['03/04/2026'];
+    expect(provaDoPerfilDeData(semProva, perfilarColunaData(semProva))).toBeNull();
   });
 });

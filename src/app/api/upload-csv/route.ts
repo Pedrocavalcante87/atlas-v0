@@ -10,6 +10,8 @@ import {
   motivoDataRecusada,
   perfilarColunaValor,
   perfilarColunaData,
+  provaDoPerfilDeValor,
+  provaDoPerfilDeData,
   descreverLeitura,
   validarTelefone,
   dataEmFaixaRazoavel,
@@ -26,6 +28,7 @@ import {
   amostrasPorColuna,
   fusoesPorTelefone,
   CAMPOS,
+  type Campo,
   type Mapeamento,
   type OrigemDoMapeamento,
 } from '@/lib/mapeamento';
@@ -34,6 +37,7 @@ import {
   faltaMigrationDoLote,
   MENSAGEM_FALTA_MIGRATION,
 } from '@/lib/lote-importacao';
+import { faltaMigrationDaTrilha, MENSAGEM_FALTA_MIGRATION_DA_TRILHA } from '@/lib/fotografia';
 
 /** Valores num filtro `.in(...)` viajam na query string — lotes pequenos evitam URL longa demais. */
 const LOTE_IDS_EM_FILTRO = 100;
@@ -77,6 +81,8 @@ async function gravarLote(
   totalLinhas: number,
   linhas: { linha: number; nome: string; telefone: string; valor: number; dataVencimento: string }[],
   leitura: unknown,
+  /** As células mapeadas como vieram no arquivo, por linha (migration-05). */
+  originais: Map<number, Record<Campo, string>>,
 ): Promise<{ ok: true; id: string } | { ok: false; status: number; mensagem: string }> {
   const falhou = (r: { indisponivel: boolean; codigo: string }) =>
     faltaMigrationDoLote(r.codigo)
@@ -142,6 +148,7 @@ async function gravarLote(
               telefone: l.telefone,
               valor: l.valor,
               data_vencimento: l.dataVencimento,
+              original: originais.get(l.linha) ?? null,
             })),
           )
           .abortSignal(sinal),
@@ -156,6 +163,10 @@ async function gravarLote(
         (sinal) => supabase.from('importacoes').delete().eq('id', id).abortSignal(sinal),
         'descarte de lote incompleto',
       );
+      // Coluna `original` ausente: falta a migration-05, não a 03.
+      if (faltaMigrationDaTrilha(r.codigo)) {
+        return { ok: false, status: 500, mensagem: MENSAGEM_FALTA_MIGRATION_DA_TRILHA };
+      }
       return falhou(r);
     }
   }
@@ -287,8 +298,10 @@ export async function POST(request: NextRequest) {
   // inteira às vezes decide (ver lib/csv-import.ts, "Formato decidido por
   // COLUNA"). A decisão é tomada uma vez, aqui, e aplicada a toda linha — e vai
   // na resposta para a pessoa ver antes de confirmar.
-  const perfilValor = perfilarColunaValor(rows.map((r) => r[mapping.valor] ?? ''));
-  const perfilData = perfilarColunaData(rows.map((r) => r[mapping.data_vencimento] ?? ''));
+  const celulasValor = rows.map((r) => r[mapping.valor] ?? '');
+  const celulasData = rows.map((r) => r[mapping.data_vencimento] ?? '');
+  const perfilValor = perfilarColunaValor(celulasValor);
+  const perfilData = perfilarColunaData(celulasData);
 
   // ---- Passo 1: parsear e validar cada linha (sem tocar no banco ainda) ----
   const linhasValidas: {
@@ -482,6 +495,21 @@ export async function POST(request: NextRequest) {
   // como cada coluna foi lida, gravado junto das linhas que essa leitura gerou.
   let importacaoId: string | null = null;
   if (linhasParaImportar.length > 0) {
+    // Trilha de auditoria (migration-05): a célula que provou cada leitura e,
+    // por linha, as quatro células mapeadas como vieram. Só as mapeadas: o
+    // resto da planilha (CPF, endereço…) não é necessário para provar nada.
+    const prova = (p: { indice: number; celula: string } | null) =>
+      p ? { linha: p.indice + 2, celula: p.celula } : null;
+    const originais = new Map<number, Record<Campo, string>>();
+    for (const l of linhasParaImportar) {
+      const row = rows[l.linha - 2];
+      originais.set(l.linha, {
+        nome: row?.[mapping.nome] ?? '',
+        telefone: row?.[mapping.telefone] ?? '',
+        valor: row?.[mapping.valor] ?? '',
+        data_vencimento: row?.[mapping.data_vencimento] ?? '',
+      });
+    }
     const lote = await gravarLote(file.name, rows.length, linhasParaImportar, {
       colunas: mapping,
       assinatura,
@@ -489,7 +517,11 @@ export async function POST(request: NextRequest) {
       separador: meta.delimiter,
       valor: perfilValor,
       data: perfilData,
-    });
+      provas: {
+        valor: prova(provaDoPerfilDeValor(celulasValor, perfilValor)),
+        data: prova(provaDoPerfilDeData(celulasData, perfilData)),
+      },
+    }, originais);
     if (!lote.ok) return NextResponse.json({ error: lote.mensagem }, { status: lote.status });
     importacaoId = lote.id;
   }

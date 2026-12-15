@@ -127,7 +127,7 @@ nem coluna.
 **Gravação sob conflito**: `src/lib/importacao.ts` — máquina de estados com I/O injetado
 (`Portas`), traduz SQLSTATE 23505 como duplicata e concilia contra o banco antes de reportar perda.
 
-**Testes**: 336 casos em 2026-12-15, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
+**Testes**: 352 casos em 2026-12-15, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
 2026-08-12). Rotas, Server Actions e componentes seguem sem cobertura automatizada; a verificação
 deles é manual e, para interface, também visual num navegador real (ver CLAUDE.md §Comandos).
 
@@ -805,7 +805,11 @@ e aprovado no mesmo dia ("faça o que você recomenda").
   está gravado aparece como lacuna, não como suposição.
 - **[DECISÃO]** Etapa 2 — fotografar no momento: o envio guarda número, nome, link, valor,
   vencimento, categoria, dias e versão da regra; a linha do arquivo deixa de ser apagada e guarda
-  as células como vieram; o resultado vira linha nova. Não reabre o §12.7: guarda a **linha**, não
+  as quatro células mapeadas como vieram; a leitura do lote guarda a célula que provou cada
+  convenção. **Feita em 2026-12-15** (migration-05). Desvio do plano: o resultado **não** virou
+  linha nova; ganhou `resultado_em`. Motivo: o `update` só preenche um resultado nulo uma vez (a
+  marcação seguinte já cria linha nova), então nada era reescrito — faltava só a hora; e linha nova
+  por marcação mudaria "último contato" na fila. Não reabre o §12.7: guarda a **linha**, não
   o arquivo, e só depois da interpretação (não é staging de linha crua antes dela).
 - **[DECISÃO]** Retenção: a linha original fica enquanto o lote existir. Prazo de expurgo não foi
   definido; **[HIPÓTESE]** 5 anos (prescrição da cobrança de dívida líquida em instrumento

@@ -34,7 +34,18 @@ create table if not exists interacoes (
   titulo_id        uuid references titulos(id) on delete cascade,
   mensagem_enviada text,
   data_envio       timestamp default now(),
-  resultado        text
+  resultado        text,
+  -- Fotografia do envio (migration-05): o que o Atlas entregou no clique.
+  -- Nulos em interação antiga e em resultado marcado sem envio.
+  resultado_em     timestamptz,
+  telefone_destino text,
+  nome_destino     text,
+  link_aberto      text,
+  valor            numeric,
+  data_vencimento  date,
+  categoria        text,
+  dias_atraso      integer,
+  regra_versao     integer
 );
 
 -- Índices para as queries principais
@@ -87,6 +98,8 @@ create table if not exists importacao_linhas (
   telefone        text not null,
   valor           numeric not null,
   data_vencimento date not null,
+  -- Células como vieram no arquivo, só as quatro mapeadas (migration-05).
+  original        jsonb,
   unique (importacao_id, linha)
 );
 
@@ -167,8 +180,8 @@ begin
     and not exists (select 1 from titulos t where t.cliente_id = c.id);
   get diagnostics v_clientes_removidos = row_count;
 
-  -- Lote 'interrompida' ainda guarda linhas encenadas (nome e telefone).
-  delete from importacao_linhas where importacao_id = p_importacao;
+  -- As linhas do lote ficam (migration-05): são a prova de onde vieram os
+  -- títulos que o desfazer preservou, e o registro do que o arquivo dizia.
 
   update importacoes set status = 'desfeita', desfeita_em = now() where id = p_importacao;
 

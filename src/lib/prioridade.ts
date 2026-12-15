@@ -14,6 +14,14 @@ import { gerarMensagem, gerarMensagemConsolidada } from './templates';
  *  partir da data em que o "sem resposta" foi registrado. */
 export const DIAS_SILENCIO_SEM_RESPOSTA = 3;
 
+/** Versão da regra que decide categoria, prioridade e texto da mensagem
+ *  (`categorizarTitulo`, o score de `priorizarTitulos` e `lib/templates.ts`).
+ *  Gravada em cada envio (`interacoes.regra_versao`, migration-05) para que a
+ *  trilha de auditoria diga com qual regra uma cobrança foi montada.
+ *  **Incremente ao mudar qualquer uma das três** — sem isso, um envio antigo
+ *  passa a ser explicado pela regra nova. */
+export const REGRA_VERSAO = 1;
+
 /** Retorna quantos dias se passaram desde o vencimento.
  *  Positivo = já vencido. Negativo = ainda vai vencer.
  */
