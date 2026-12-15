@@ -456,6 +456,56 @@ export function limparTelefone(tel: string): string {
   return temDDI ? digits : `55${digits}`;
 }
 
+/**
+ * Telefone já normalizado (com DDI) tem a forma de um número brasileiro?
+ *   55 + DDD (2 dígitos, nenhum zero) + assinante: 8 dígitos (fixo) ou 9 começando
+ *   em 9 (celular).
+ *
+ * Existe porque `limparTelefone` prefixa `55` sem perguntar, e o teste antigo de
+ * "10 a 15 dígitos" não distinguia número completo de número SEM DDD: `9999-1111`
+ * (8 dígitos) virava `559999 1111` — 10 dígitos, passava — e o `55` acrescentado
+ * era lido como DDD de Santa Maria/RS. A cobrança ia para um número que ninguém
+ * informou, e o aviso de "Telefone inválido" nunca aparecia. O comprimento exato
+ * fecha isso: sem DDD, o total fica em 10 ou 11 dígitos e não casa com 12/13.
+ *
+ * Não confere se o DDD existe de fato (a lista muda) — só que tem a forma de um.
+ */
+export function telefoneComFormaBrasileira(telefone: string): boolean {
+  return /^55[1-9][1-9](?:[2-8]\d{7}|9\d{8})$/.test(telefone);
+}
+
+/**
+ * Normaliza o telefone de uma célula e, se não tiver a forma de um número
+ * brasileiro, diz por quê — em linguagem que aponta o que corrigir na planilha.
+ * É o que a prévia usa; `validarLinhaRecebida` aplica o mesmo critério depois.
+ */
+export function validarTelefone(
+  raw: string,
+): { ok: true; telefone: string } | { ok: false; motivo: string } {
+  const digitos = raw.replace(/\D/g, '');
+  if (!digitos) {
+    return { ok: false, motivo: `Telefone inválido — "${raw.trim()}"` };
+  }
+
+  const telefone = limparTelefone(raw);
+  if (telefoneComFormaBrasileira(telefone)) return { ok: true, telefone };
+
+  if (digitos.length === 8 || digitos.length === 9) {
+    return {
+      ok: false,
+      motivo:
+        `Telefone sem DDD — "${raw.trim()}" tem só ${digitos.length} dígitos. Sem o DDD o ` +
+        `WhatsApp abriria o número de outra cidade; acrescente os 2 dígitos do DDD na planilha.`,
+    };
+  }
+  return {
+    ok: false,
+    motivo:
+      `Telefone fora do padrão brasileiro — "${raw.trim()}". Esperado DDD (2 dígitos) mais ` +
+      `8 dígitos (fixo) ou 9 dígitos começando em 9 (celular), com ou sem o +55.`,
+  };
+}
+
 // Um ano pra cada lado é uma faixa generosa pra atraso/adiantamento real de
 // cobrança; datas fora disso quase sempre são erro de digitação ou de coluna
 // trocada na planilha (ex: campo de valor caindo na coluna de data).
@@ -528,10 +578,10 @@ export function validarLinhaRecebida(input: unknown): ResultadoValidacao {
   if (nome.length > NOME_TAMANHO_MAXIMO) {
     return { ok: false, motivo: `Nome com mais de ${NOME_TAMANHO_MAXIMO} caracteres` };
   }
-  if (!/^\d{10,15}$/.test(telefone)) {
+  if (!telefoneComFormaBrasileira(telefone)) {
     return {
       ok: false,
-      motivo: `Telefone fora do padrão esperado (10 a 15 dígitos com DDI) — "${telefone}"`,
+      motivo: `Telefone fora do padrão esperado (55 + DDD + 8 ou 9 dígitos) — "${telefone}"`,
     };
   }
   if (!Number.isFinite(valor) || valor <= 0) {

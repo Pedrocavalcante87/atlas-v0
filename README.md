@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 310 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 319 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 310 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 319 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -250,8 +250,10 @@ de espaços não conta.
 > —, vale o dia primeiro, e a prévia avisa que foi por padrão. Esse é o caso que ainda exige olhar
 > a tela antes de confirmar.
 
-**Outras regras de validação de linha:** nome não pode estar em branco; telefone precisa ter de 10
-a 15 dígitos depois de limpo (o DDI brasileiro é acrescentado quando falta); valor precisa ser
+**Outras regras de validação de linha:** nome não pode estar em branco; telefone precisa ter a forma de
+número brasileiro (DDD de 2 dígitos + 8 dígitos de fixo ou 9 de celular começando em 9, com ou sem
++55 — o DDI é acrescentado quando falta; **telefone sem DDD é recusado**, porque o `55` acrescentado
+seria lido como DDD e o WhatsApp abriria o número errado); valor precisa ser
 positivo; e a data precisa cair dentro de uma faixa de 5 anos para trás ou para frente — data fora
 disso costuma ser coluna mapeada errada, não cobrança real.
 
@@ -484,7 +486,7 @@ uma cobrança nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 310 casos em 14 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 319 casos em 14 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -599,7 +601,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 14 arquivos, 310 casos — deve passar em ~2s
+npm run test        # 14 arquivos, 319 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -609,7 +611,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  310 passed (310)
+      Tests  319 passed (319)
 ```
 
 ### 1. Testes automatizados
@@ -876,7 +878,7 @@ nada é removido.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 310/310 |
+| 1 | Suíte automatizada verde | `npm run test` → 319/319 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |

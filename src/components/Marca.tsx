@@ -1,17 +1,19 @@
 // ---------------------------------------------------------------------------
-// Marca do Atlas.
+// Marca do Atlas — direção "Dobra", escolhida em 2026-12-15.
 //
-// O símbolo é um "A" construído com geometria, não uma letra dentro de um
-// quadrado colorido (o que havia antes, e que é a solução que todo projeto
-// novo usa nos primeiros dias). Três decisões deliberadas:
+// Duas lâminas que se apoiam uma na outra: a esquerda cheia, a direita em meio
+// tom, como papel dobrado. A travessa sai da lâmina cheia e encosta na clara.
+// Decisões deliberadas:
 //
-//  - **A travessa ultrapassa as diagonais.** É o que dá assinatura: lê como
-//    um "A", mas também como uma base sustentando peso — que é o que o titã
-//    Atlas faz, e o que o produto faz com a operação de cobrança de alguém.
-//  - **Traço reto, sem ponta arredondada.** Coerente com o resto do sistema
-//    (raios curtos, sem sombra): é um produto que mostra dinheiro devido.
-//  - **`currentColor`.** O símbolo herda a cor de quem o contém, então serve
-//    em fundo claro, escuro ou dentro de um botão sem uma variante para cada.
+//  - **Forma cheia, não traço.** A versão anterior era um "A" de traço de
+//    2,75px; cheio, o símbolo segura presença em 16px e em fundo escuro.
+//  - **Dois tons de uma cor só.** A lâmina clara é a mesma `currentColor` com
+//    opacidade, então o símbolo continua servindo em fundo claro, escuro e
+//    dentro de botão sem uma variante para cada.
+//  - **Cortes retos.** Coerente com o resto do sistema: é um produto que
+//    mostra dinheiro devido.
+//
+// Mudou o desenho? Mude também `app/icon.svg`, que repete estes caminhos.
 // ---------------------------------------------------------------------------
 
 interface PropsSimbolo {
@@ -20,25 +22,10 @@ interface PropsSimbolo {
 
 export function SimboloAtlas({ className = 'w-5 h-5' }: PropsSimbolo) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.75}
-      strokeLinejoin="miter"
-      strokeLinecap="butt"
-      className={className}
-      aria-hidden="true"
-    >
-      {/* Ápice fechado em ponta (miter), pernas bem abertas: em 20px um "A" de
-          traço fino some, e o vértice arredondado tira a firmeza que a marca
-          precisa ter ao lado de números. */}
-      <path d="M4.5 20.5 L12 3.5 L19.5 20.5" />
-      {/* A travessa ultrapassa por pouco — 1,5px de cada lado. Na versão
-          anterior ela avançava até a borda do quadro e o símbolo lia como um
-          "A" cortado (Ⱥ), não como base sustentando peso. Sentada em 14.5,
-          perto de onde a travessa de um "A" real fica. */}
-      <path d="M6.6 14.5 L17.4 14.5" />
+    <svg viewBox="0 0 32 32" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M3 28 L13.5 3.5 L19.5 3.5 L9.2 28 Z" />
+      <path d="M13.5 3.5 L19.5 3.5 L29 28 L22.8 28 Z" opacity={0.5} />
+      <path d="M11.6 17.5 H21.1 L22.4 21 H10.2 Z" />
     </svg>
   );
 }
