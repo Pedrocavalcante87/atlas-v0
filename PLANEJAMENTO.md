@@ -280,8 +280,8 @@ disparam não foi medido. A Fase 0 responde.
 
 > **Resolvido em parte em 2026-12-08** — [FATO]: existe registro de importação (`importacoes`,
 > com a leitura usada em `leitura` jsonb) e todo título importado aponta para o lote e a linha de
-> origem. As linhas não trafegam mais pelo browser. **O desfazer ainda não existe** — é a etapa 4
-> da §14, e agora tem onde se apoiar. Títulos importados antes da migration-03 não têm origem.
+> origem. As linhas não trafegam mais pelo browser. **O desfazer existe desde 2026-12-09**
+> (etapa 4 da §14, migration-04). Títulos importados antes da migration-03 não têm origem.
 
 **Este é o bloqueio estrutural mais importante para a direção pretendida.** No momento em que o
 mapeamento deixa de ser fixo — por escolha humana **ou** por sugestão de modelo — reverter uma
@@ -483,6 +483,8 @@ heurística e de modelo indistintamente.
 desfazer uma importação **não pode apagar um título que alguém já marcou como pago**, porque isso
 destruiria dado financeiro real para corrigir um erro de importação. Desfazer remove só o que
 continua no estado em que foi importado, e o relatório diz explicitamente o que preservou e por quê.
+**Implementado em 2026-12-09** — [FATO]: `desfazer_importacao` (migration-04) preserva título pago
+e título com qualquer interação, e devolve quanto removeu e quanto preservou, com o valor.
 
 ---
 
@@ -665,7 +667,10 @@ versão de teste antes. Decisões tomadas nessa conversa, em vigor:
      2026-12-09**: cabeçalho desconhecido abre a escolha de colunas em vez do 400; a escolha
      confirmada é lembrada pelo conjunto de cabeçalhos; a prévia lista os telefones que juntam
      nomes diferentes. Sem migration: a memória mora em `importacoes.leitura`.
-  4. `feature/desfazer-importacao` — sem nunca apagar título já pago (§9/#7).
+  4. `feature/desfazer-importacao` — sem nunca apagar título já pago (§9/#7). **Feito em
+     2026-12-09** (migration-04): função `desfazer_importacao` no banco, atômica; preserva título
+     pago **e** título com qualquer interação — a regra do §9/#7 ("só o que continua no estado em
+     que foi importado") lida como: aberto e sem histórico.
 - **[DECISÃO]** §12.5: instância por cliente até 3 pagantes; multi-tenancy só depois.
 - **[DECISÃO]** §12.6: nenhuma IA no caminho até vender. §12.7: arquivo original não é guardado.
 - **[ABERTO]** §12.2 e §12.3 adiadas — fora do caminho até vender.

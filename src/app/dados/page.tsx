@@ -10,6 +10,7 @@ import Painel from '@/components/ui/Painel';
 import Aviso from '@/components/ui/Aviso';
 import KpiCard from '@/components/ui/KpiCard';
 import { Botao, estiloBotao } from '@/components/ui/Botao';
+import ImportacoesRecentes from '@/components/ImportacoesRecentes';
 
 interface Stats {
   clientes: number;
@@ -239,6 +240,11 @@ export default function DadosPage() {
             ) : null}
           </section>
         )}
+
+        {/* Mesma condição da zona de perigo: desfazer apaga, e só aparece com o
+            banco respondendo. Depois de desfazer, os números de cima são
+            recarregados sem esconder o painel — o relatório está nele. */}
+        {stats && <ImportacoesRecentes onAlterou={carregarStats} />}
 
         {/* Zona de perigo — só existe quando os números da tela foram lidos de
             verdade. Era possível ver "0 títulos" por falha de leitura e clicar em

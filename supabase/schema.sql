@@ -69,13 +69,14 @@ create unique index if not exists idx_titulos_aberto_unico
 create table if not exists importacoes (
   id             uuid primary key default gen_random_uuid(),
   status         text not null default 'previa'
-                   check (status in ('previa', 'confirmando', 'confirmada', 'interrompida')),
+                   check (status in ('previa', 'confirmando', 'confirmada', 'interrompida', 'desfeita')),
   arquivo_nome   text,
   total_linhas   integer not null,
   linhas_validas integer not null,
   leitura        jsonb not null,
   criado_em      timestamptz not null default now(),
-  confirmada_em  timestamptz
+  confirmada_em  timestamptz,
+  desfeita_em    timestamptz
 );
 
 create table if not exists importacao_linhas (
@@ -102,3 +103,96 @@ exception when duplicate_object then null; end $$;
 
 create index if not exists idx_titulos_importacao_id
   on titulos (importacao_id) where importacao_id is not null;
+
+
+-- Desfazer uma importação (ver migration-04 para a regra e o porquê de ser
+-- uma função): remove só título 'aberto' e sem interação do lote; pago e com
+-- histórico ficam. Cliente só sai se ficar sem nenhum título.
+create or replace function desfazer_importacao(p_importacao uuid)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_status              text;
+  v_removidos           integer;
+  v_valor_removido      numeric;
+  v_clientes            uuid[];
+  v_pagos               integer;
+  v_valor_pagos         numeric;
+  v_em_cobranca         integer;
+  v_valor_em_cobranca   numeric;
+  v_clientes_removidos  integer;
+begin
+  -- Trava o lote: duas chamadas simultâneas não desfazem duas vezes, e uma
+  -- confirmação concorrente não reserva um lote que está sendo desfeito.
+  select status into v_status from importacoes where id = p_importacao for update;
+  if not found then
+    return jsonb_build_object('resultado', 'nao_encontrada');
+  end if;
+  if v_status not in ('confirmada', 'interrompida') then
+    return jsonb_build_object('resultado', 'status_invalido', 'status', v_status);
+  end if;
+
+  -- Trava os títulos do lote antes de olhar o histórico (ver cabeçalho).
+  perform 1 from titulos where importacao_id = p_importacao for update;
+
+  select
+    count(*) filter (where t.status = 'pago'),
+    coalesce(sum(t.valor) filter (where t.status = 'pago'), 0),
+    count(*) filter (where t.status <> 'pago'
+                       and (t.status <> 'aberto'
+                            or exists (select 1 from interacoes i where i.titulo_id = t.id))),
+    coalesce(sum(t.valor) filter (where t.status <> 'pago'
+                       and (t.status <> 'aberto'
+                            or exists (select 1 from interacoes i where i.titulo_id = t.id))), 0)
+  into v_pagos, v_valor_pagos, v_em_cobranca, v_valor_em_cobranca
+  from titulos t
+  where t.importacao_id = p_importacao;
+
+  with removidos as (
+    delete from titulos t
+    where t.importacao_id = p_importacao
+      and t.status = 'aberto'
+      and not exists (select 1 from interacoes i where i.titulo_id = t.id)
+    returning t.cliente_id, t.valor
+  )
+  select count(*), coalesce(sum(valor), 0), coalesce(array_agg(distinct cliente_id), '{}')
+  into v_removidos, v_valor_removido, v_clientes
+  from removidos;
+
+  delete from clientes c
+  where c.id = any (v_clientes)
+    and not exists (select 1 from titulos t where t.cliente_id = c.id);
+  get diagnostics v_clientes_removidos = row_count;
+
+  -- Lote 'interrompida' ainda guarda linhas encenadas (nome e telefone).
+  delete from importacao_linhas where importacao_id = p_importacao;
+
+  update importacoes set status = 'desfeita', desfeita_em = now() where id = p_importacao;
+
+  return jsonb_build_object(
+    'resultado',               'desfeita',
+    'removidos',               v_removidos,
+    'valor_removido',          v_valor_removido,
+    'preservados_pagos',       v_pagos,
+    'valor_preservado_pago',   v_valor_pagos,
+    'preservados_em_cobranca', v_em_cobranca,
+    'valor_preservado_em_cobranca', v_valor_em_cobranca,
+    'clientes_removidos',      v_clientes_removidos
+  );
+end;
+$$;
+
+-- O Supabase concede EXECUTE a `anon` e `authenticated` em toda função nova do
+-- schema public. A função é `security invoker` — chamada com a chave anônima,
+-- o RLS sem políticas já a deixaria sem ver nada —, mas a regra do projeto é
+-- não depender disso: só o servidor (service_role) a chama.
+revoke all on function desfazer_importacao(uuid) from public;
+do $$ begin
+  revoke all on function desfazer_importacao(uuid) from anon, authenticated;
+exception when undefined_object then null; end $$;
+do $$ begin
+  grant execute on function desfazer_importacao(uuid) to service_role;
+exception when undefined_object then null; end $$;
