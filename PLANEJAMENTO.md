@@ -182,7 +182,7 @@ haverá `Vlr. Doc.`, `Nome do Sacado (Razão Social)`, `Data Vcto.`.
 
 ### 5.2 O esquema canônico é fixo, e um dos campos é da _ação_, não do dado — [FATO]
 
-`validarLinhaRecebida` exige telefone de 10–15 dígitos. Uma planilha de contas a receber válida
+`validarLinhaRecebida` exige telefone com a forma de número brasileiro (55 + DDD + 8 ou 9 dígitos). Uma planilha de contas a receber válida
 **sem coluna de telefone é integralmente rejeitada** — porque o campo existe para o WhatsApp, não
 para a contabilidade. Não há noção de _tipo de conjunto de dados_: há um formato, e ele é o produto.
 

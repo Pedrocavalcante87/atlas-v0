@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 297 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 306 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 297 casos, todos em src/lib/
+npm run test    # vitest — 306 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 297 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 306 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
@@ -445,6 +445,14 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   (celular) dígitos; com 10 ou 11 o `55` é DDD e o país falta. A versão anterior olhava só o
   prefixo, e um celular `(55) 99999-8888` ia para o banco sem DDI, passava a validação de 10–15
   dígitos e mandava a cobrança para outro número pelo `wa.me`.
+- **Telefone sem DDD é recusado, não completado.** Mesma raiz do item acima, outro caminho:
+  `9999-1111` (8 dígitos) ou `99999-8888` (9) ganhava `55` na frente e virava 10 ou 11 dígitos —
+  dentro da faixa antiga de 10–15 — com o `55` lido como DDD de Santa Maria/RS. Visto numa
+  importação de teste (linha aceita que devia ser recusada). O critério agora é a **forma**, não o
+  comprimento: `telefoneComFormaBrasileira` exige `55` + DDD sem zero + fixo de 8 dígitos ou celular
+  de 9 começando em 9 (12 ou 13 dígitos). `validarTelefone` (prévia) diz o motivo — "sem DDD" ou
+  "fora do padrão" — e `validarLinhaRecebida` aplica o mesmo critério na confirmação. Não confere se
+  o DDD existe (a lista muda). Um teste antigo afirmava o contrário e foi invertido.
 - **Valor ambíguo é recusado, nunca adivinhado.** `normalizarValor` devolve `NaN` para `"1.500"`
   (um ponto, exatamente três dígitos) porque mil-e-quinhentos e um-e-cinquenta são leituras
   igualmente válidas. Antes assumia decimal e gravava R$ 1,50 no lugar de R$ 1.500, calado.
