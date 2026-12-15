@@ -167,3 +167,61 @@ export function IconeCarregando({ className = 'w-4 h-4' }: PropsIcone) {
     </svg>
   );
 }
+
+/** E-mail — envelope, dentro do campo de login. */
+export function IconeEmail({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <rect x="2.2" y="3.6" width="11.6" height="8.8" rx="1.4" />
+      <path d="m2.6 4.6 5.4 4 5.4-4" />
+    </svg>
+  );
+}
+
+/** Cadeado — campo de senha. */
+export function IconeCadeado({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <rect x="3.2" y="7" width="9.6" height="6.8" rx="1.4" />
+      <path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7" />
+    </svg>
+  );
+}
+
+/** Olho — mostrar a senha digitada. */
+export function IconeOlho({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M1.8 8s2.3-4.4 6.2-4.4S14.2 8 14.2 8s-2.3 4.4-6.2 4.4S1.8 8 1.8 8z" />
+      <circle cx="8" cy="8" r="1.9" />
+    </svg>
+  );
+}
+
+/** Olho cortado — esconder a senha de novo. */
+export function IconeOlhoFechado({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M6.3 3.8A6.4 6.4 0 0 1 8 3.6c3.9 0 6.2 4.4 6.2 4.4a10.6 10.6 0 0 1-1.6 2.1M4.3 4.9A10.7 10.7 0 0 0 1.8 8s2.3 4.4 6.2 4.4a6 6 0 0 0 3.1-.9" />
+      <path d="M6.7 6.7a1.9 1.9 0 0 0 2.6 2.6M2.4 2.4l11.2 11.2" />
+    </svg>
+  );
+}
+
+/** Seta para a frente — ação que leva adiante (entrar). */
+export function IconeSeta({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M3.5 8h9M8.8 4.3 12.5 8l-3.7 3.7" />
+    </svg>
+  );
+}
+
+/** Verificação simples, sem círculo — item confirmado numa lista. */
+export function IconeVerificar({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="m3.4 8.4 3 3 6.2-6.8" />
+    </svg>
+  );
+}

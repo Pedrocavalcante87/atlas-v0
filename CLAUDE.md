@@ -355,9 +355,11 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
 - **Forma: raios curtos (2–8px), separação por borda de 1px, sem sombra.** Há uma sombra só
   (`shadow-flutuante`), reservada ao que flutua de verdade. Cartão de 16px arredondado com sombra
   lê como app de consumo; este produto mostra dinheiro devido.
+  **Exceção única: o cartão do login** (`rounded-cartao` + `shadow-cartao`, pedido em 2026-12-15),
+  que está sozinho na tela, sem dado ao lado. Não reaproveite esses dois tokens dentro do painel.
 - **Tamanho de texto vem da escala, nunca de `text-[Npx]`.** Os degraus são nomeados por papel —
   `text-micro`, `text-legenda`, `text-corpo`, `text-base`, `text-destaque`, `text-titulo`,
-  `text-cifra` — e cada um já traz altura de linha e espacejamento. Escrever `text-[13px]` de novo
+  `text-cifra` (mais `text-subtitulo` e `text-abertura`, só no login) — e cada um já traz altura de linha e espacejamento. Escrever `text-[13px]` de novo
   desfaz o sistema em silêncio: funciona na tela e some da escala. (A primeira versão do sistema
   fez exatamente isso; foi corrigido.) `text-xs`/`text-sm`/`text-lg`/`text-xl` do Tailwind também
   saíram do código.

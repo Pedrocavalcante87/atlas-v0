@@ -124,6 +124,13 @@
      verdade (menu, popover). Superfície comum separa por BORDA. */
   --shadow-flutuante: 0 4px 16px -4px rgb(18 20 19 / 0.12), 0 1px 3px rgb(18 20 19 / 0.06);
 
+  /* Exceção pedida para a tela de entrada (2026-12-15): o cartão de login é
+     o único bloco do produto com raio de 16px e sombra. Ele está sozinho na
+     tela, sem dinheiro ao lado, e precisa se destacar do fundo — dentro do
+     painel a regra acima continua valendo. */
+  --radius-cartao: 16px;
+  --shadow-cartao: 0 1px 2px rgb(12 19 34 / 0.04), 0 12px 32px -12px rgb(12 19 34 / 0.10);
+
   /* --- Tipografia ---------------------------------------------------------
      Duas famílias, com papéis separados — é daqui que vem a assinatura do
      produto, já que a identidade não usa ornamento:
@@ -173,8 +180,19 @@
   --text-cifra--line-height: 26px;
   --text-cifra--letter-spacing: -0.02em;
 
+  /* Só na tela de entrada: é a única tela sem barra e sem dado, onde o título
+     é a composição inteira e não um rótulo entre números. Fora do login, o
+     título de página continua sendo `text-titulo`. */
+  --text-subtitulo: 16px;
+  --text-subtitulo--line-height: 24px;
+
+  --text-abertura: 32px;
+  --text-abertura--line-height: 38px;
+  --text-abertura--letter-spacing: -0.025em;
+
   /* --- Movimento ---------------------------------------------------------
-     Um só: a entrada do aviso flutuante. Curto e sem "quique" — é um
+     Dois: a entrada do aviso flutuante e a da tela de login (abaixo).
+     Curtos e sem "quique" — o aviso é um
      registro financeiro sendo confirmado, não uma celebração. Quem usa
      aplica com `motion-safe:`, para respeitar quem pediu menos movimento. */
   --animate-entrar: entrar 160ms ease-out;
@@ -182,6 +200,20 @@
     from {
       opacity: 0;
       transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* Entrada da tela de login — mais longa que o aviso porque é a página
+     inteira chegando, não um registro. */
+  --animate-surgir: surgir 240ms ease-out both;
+  @keyframes surgir {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
     }
     to {
       opacity: 1;
@@ -212,8 +244,11 @@ body {
 }
 
 /* Foco visível e consistente. Acessibilidade não é opcional num produto que
-   alguém opera o dia inteiro no teclado. */
-:where(a, button, input, select, textarea):focus-visible {
+   alguém opera o dia inteiro no teclado.
+   Campo que desenha o próprio foco (borda + anel, como os do login) marca
+   `data-foco-proprio` e sai desta regra: ela é CSS sem camada e vence
+   qualquer utilitário do Tailwind, então `outline-none` não a desligaria. */
+:where(a, button, input, select, textarea):not([data-foco-proprio]):focus-visible {
   outline: 2px solid var(--color-marca-500);
   outline-offset: 2px;
 }
