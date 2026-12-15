@@ -24,7 +24,8 @@
 | **Fase 1 — implementação**                            | ⬜ não planejada                      | —          |
 | Fases 2 e 3                                           | ⬜ direção esboçada, sem planejamento | —          |
 | Trilha de UI/UX (exceção pedida pelo usuário, §14)    | ✅ implementada                       | 2026-09-23 |
-| **Autonomia para a sequência rumo ao vendável (§14)** | ✱ em andamento — etapas 1 e 2 de 4    | 2026-12-08 |
+| **Autonomia para a sequência rumo ao vendável (§14)** | ✅ concluída — 4 de 4 etapas           | 2026-12-09 |
+| Revisão do RFC-001 (§8.4, §14)                        | ✅ incorporada como direção, sem código | 2026-12-15 |
 
 **Atualização de 2026-12-08**: o usuário deu autonomia para executar a sequência de quatro
 etapas registrada na §14 ("Autonomia para chegar ao vendável"). O texto abaixo é o estado
@@ -113,6 +114,12 @@ Puro, sem I/O, coberto por teste.
 gravado) e devolve `linhasValidas`; o browser guarda em `useState` e reenvia para
 `/api/upload-csv/confirmar`, que revalida cada linha antes de gravar em lote.
 
+> **Atualização de 2026-12-15** — o parágrafo acima descreve 2026-08-12. Desde a etapa 2 da §14
+> (migration-03), a prévia grava o lote em `importacoes` + `importacao_linhas` (status `previa`) e
+> a confirmação recebe só o id do lote; nada entra em `clientes` nem `titulos` antes dela. As
+> linhas encenadas guardam valor e data **já interpretados** (perfil por coluna aplicado na
+> prévia) e são apagadas na confirmação. Fonte atual: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 **Política de I/O**: `src/lib/supabase-io.ts` — prazo (8s leitura / 15s escrita), classificação
 infraestrutura × banco por SQLSTATE, paginação por cursor. Não é repositório: não conhece tabela
 nem coluna.
@@ -120,7 +127,7 @@ nem coluna.
 **Gravação sob conflito**: `src/lib/importacao.ts` — máquina de estados com I/O injetado
 (`Portas`), traduz SQLSTATE 23505 como duplicata e concilia contra o banco antes de reportar perda.
 
-**Testes**: 280 casos, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
+**Testes**: 319 casos em 2026-12-15, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
 2026-08-12). Rotas, Server Actions e componentes seguem sem cobertura automatizada; a verificação
 deles é manual e, para interface, também visual num navegador real (ver CLAUDE.md §Comandos).
 
@@ -423,6 +430,19 @@ localizadas. O diagrama acima descreve o alvo; `csv-import.ts` **não se move**.
 mapeamento são código novo e nascem já na fronteira certa. O resto se move quando um segundo
 domínio existir e pagar pela mudança.
 
+**[DECISÃO, 2026-12-15, revisão do RFC-001] Metadado que decide conversão é domínio.** O princípio
+"interpretação produz metadado" tem uma exceção que o código já mostra: o **perfil de coluna** é
+metadado, mas decide valor e data — `perfilValor.convencao` entra em `normalizarValor` e decide se
+`"1.500"` vira 1500 ou é recusado; `perfilData.ordem` decide se `03/04/2026` é março ou abril
+(`api/upload-csv/route.ts`). Por isso: **todo metadado que decide como uma célula vira valor, data
+ou identidade pertence ao domínio determinístico, no mesmo código e com os mesmos testes do
+parser.** Só metadado que **não** muda conversão (rótulo, sugestão exibida para confirmação,
+categoria revisável) pode morar fora dele.
+
+**[FATO] A ordem real é interpretação → staging, não o contrário.** O lote guarda linhas já
+interpretadas, e a confirmação não reparseia. Desenhar staging de linha crua antes da
+interpretação implicaria guardar o arquivo bruto e reinterpretar, o que a §12.7 decidiu não fazer.
+
 ---
 
 ## 8. Papel da IA — [DECISÃO]
@@ -436,6 +456,14 @@ transforma ou decide valor, data ou identidade.**
 segundo domínio existir. É o **melhor primeiro uso de IA neste produto**: difícil
 deterministicamente, alto volume e **raio de dano baixo** — categoria errada é visível, corrigível
 e não altera nenhum valor. É exatamente o domínio escolhido pelo usuário.
+
+**[HIPÓTESE, 2026-12-15] Memória antes de modelo, também aqui.** Movimentação de PME tende a se
+repetir (mesmo posto, mesmo fornecedor, mesmo aluguel). Uma memória "descrição normalizada →
+categoria confirmada", aprendida das correções do próprio usuário, resolveria o caso recorrente
+deterministicamente — o mesmo argumento que fez a memória de formato vencer a IA de mapeamento
+(§6.3). A IA ficaria com o primeiro encontro de cada descrição. **Como testar**: em extratos reais,
+medir quantas descrições se repetem de um mês para o outro. Depende ainda da §12.2 e da §12.6 —
+descrição de extrato traz nome de pessoa física em PIX.
 
 **(b) Sugestão de mapeamento no primeiro encontro com um formato** — opcional, e **só se** a Fase 0
 mostrar que heurística + memória de formato não bastam. Contrato obrigatório se acontecer:
@@ -461,6 +489,52 @@ de dado pessoal por terceiro.
 **Mitigação natural**: um bom perfilador permite que a chamada leve **cabeçalhos + descritores de
 forma** (`"valores no formato ###.###.###-##"`) em vez de valores reais. É mais um motivo para o
 perfilador vir antes da IA. A postura definitiva é decisão aberta (§12.6).
+
+### 8.4 Camada de agente de IA em Python — direção futura — [HIPÓTESE] + [ABERTO]
+
+Registrada em 2026-12-15, a partir do RFC-001 e por pedido do usuário, que quer dar destaque a
+ela no posicionamento. **Não é decisão de arquitetura nem está autorizada.** O que segue define os
+limites dentro dos quais ela poderia existir, para que o destaque comercial não empurre a
+arquitetura antes da evidência.
+
+**[DECISÃO] Diretriz confirmada pelo usuário em 2026-12-15: o agente sugere, explica e
+classifica; valor e data continuam determinísticos.** Vale para qualquer forma que a camada tome,
+em Python ou não. O limite também é argumento de venda: é a resposta para quem tem receio de IA
+mexendo no financeiro. A *existência* da camada continua [HIPÓTESE]; a diretriz, não.
+
+**Narrativa de venda × arquitetura — mantidas separadas de propósito:**
+
+| | Narrativa de venda | Arquitetura |
+| --- | --- | --- |
+| O que é | Como o Atlas é apresentado: um agente que ajuda a decidir quem cobrar e o que fazer | Um serviço Python que existe, é operado, testado e protegido |
+| Pode existir antes de um caso real? | Sim, como visão — sem prometer o que ainda não existe | **Não** (ver critério de entrada) |
+| Regra que vale | Não prometer número que o produto não mede (ver §12.8) | Os limites abaixo |
+
+**Limites, se um dia existir — [INVARIANTE proposto]:**
+
+1. **Só produz metadado que não decide conversão**: rótulo, categoria revisável, sugestão exibida
+   para confirmação, explicação. Nunca grava em tabela de domínio, nunca confirma importação.
+2. **Não perfila valor, data nem identidade.** O perfilador fica no TypeScript, junto do parser
+   (§7, decisão de 2026-12-15). Duas implementações da mesma regra financeira em dois runtimes
+   violariam "uma validação, chamada nas duas pontas" (CLAUDE.md §Decisões arquiteturais).
+3. **Toda saída passa por verificação determinística e confirmação humana** (§9, #2 e #3), com
+   versão do modelo e do prompt registrada.
+4. **Dado pessoal** segue a postura da §12.6, que continua aberta.
+
+**Critério de entrada — [ABERTO]**: só entra depois de um **caso real** em que (a) haja um trabalho
+concreto cuja saída é rótulo revisável, e (b) Python vença TypeScript por margem medida nesse
+trabalho — tipicamente treino ou estatística sobre dado próprio, que pede volume de vários
+clientes (§12.5: depois de 3 pagantes). Chamar um modelo por API não é razão para Python: é
+igualmente simples no stack atual.
+
+**[FATO] Custo que entra junto**: segundo runtime e deploy, segredo e rede entre serviços, dado
+pessoal circulando para mais um serviço, e nenhuma infraestrutura de teste para ele — num projeto
+que hoje não tem CI.
+
+**Candidatos, em ordem de risco crescente — [HIPÓTESE]:** classificação de categoria (Fase 2,
+§8.1a); sugestão de mapeamento no primeiro encontro (§8.1b); modelo de propensão a pagar a partir
+do histórico de interações (exige volume multi-cliente). Embeddings e "detecção de padrões" sem
+caso de uso definido ficam fora.
 
 ---
 
@@ -583,6 +657,13 @@ Cada uma altera ou bloqueia uma fase. Nenhuma foi tomada nesta etapa.
 7. **Guardar o arquivo original** (Supabase Storage) permite reinterpretar sem novo upload, mas é
    PII em repouso e dependência nova. Sugestão para a Fase 1: guardar as **linhas encenadas** em
    Postgres — suficiente, sem dependência nova.
+8. **O que conta como "recuperado"?** (2026-12-15, RFC-001) **[FATO]**: `lib/recuperacao.ts` soma
+   todo título `pago` com `resolvido_em` na janela; "pago" é marcado à mão e não há filtro por
+   contato — um título pago sem nenhuma cobrança conta. O número é honesto como "quanto foi pago",
+   não como "quanto o Atlas recuperou". Se a venda prometer a segunda leitura, a métrica precisa de
+   atribuição (pago **depois** de um contato registrado), e isso é decisão de produto, não texto.
+9. **Camada de agente de IA em Python** (§8.4): se e quando entra. Critério proposto: caso real +
+   vantagem medida de Python + saída só de rótulo revisável.
 
 ---
 
@@ -682,6 +763,30 @@ Merge para a `main` continua exigindo autorização explícita do usuário por P
 escolhida por célula. A correção estrutural (decidir por coluna, com confirmação) segue sendo da
 Fase 1 e segue inteiramente possível — o que mudou é que, até lá, o sistema recusa em vez de
 gravar um número que pode estar errado.
+
+### Revisão do RFC-001 — 2026-12-15
+
+O usuário submeteu o RFC-001 (posicionamento, arquitetura futura, camada analítica, Python, IA)
+para análise crítica e pediu que os pontos aproveitáveis entrassem aqui, com destaque para a
+camada de agente de IA em Python. O que entrou, e onde:
+
+- **§7** — [DECISÃO] metadado que decide conversão é domínio determinístico; [FATO] a ordem real é
+  interpretação → staging.
+- **§8.1a** — [HIPÓTESE] memória de categoria antes de IA de categoria.
+- **§8.4** — camada de agente de IA em Python como direção futura, [HIPÓTESE] + [ABERTO], com
+  limites e critério de entrada. **Não autorizada.** Com uma [DECISÃO] do usuário: o agente
+  sugere, explica e classifica; valor e data continuam determinísticos.
+- **§12.8 e §12.9** — duas decisões abertas novas.
+- **Posicionamento** — [HIPÓTESE] de venda, não de arquitetura: "o Atlas diz quem cobrar hoje e
+  mostra quanto foi pago depois da cobrança". Enquadramento sugerido: camada de ação sobre o ERP
+  que o cliente já tem (Omie, Bling, Conta Azul são fonte do dado, não concorrentes); o concorrente
+  real é a régua de cobrança automática que esses sistemas oferecem. Só uma conversa de venda testa
+  isso.
+
+Descartado, e por quê: perfilar valor/data fora do TypeScript (§7); "0 intervenção humana" como
+meta da memória de formato (a confirmação é invariante, §4.2.4 — a memória elimina configuração,
+não confirmação); staging de linha crua antes da interpretação (reabre §12.7); embeddings sem caso
+de uso. A memória de formato que o RFC propunha já existe desde 2026-12-09 (etapa 3).
 
 ### Critério de entrada da Etapa 2
 
