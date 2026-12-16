@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { supabase } from '@/lib/supabase';
 import { gravar, ler } from '@/lib/supabase-io';
-import { calcularSilenciadoAte } from '@/lib/prioridade';
+import { calcularDiasAtraso, calcularSilenciadoAte } from '@/lib/prioridade';
+import { fotografarEnvio, faltaMigrationDaTrilha, MENSAGEM_FALTA_MIGRATION_DA_TRILHA } from '@/lib/fotografia';
 import { COOKIE_SESSAO, sessaoValida } from '@/lib/sessao';
 import { credenciaisDoAmbiente, segredoDeSessao } from '@/lib/credenciais';
 import { StatusTitulo } from '@/types';
@@ -53,9 +54,41 @@ async function exigirSessao(): Promise<void> {
  * Chamado no clique do botão "Enviar via WhatsApp" — o envio em si acontece
  * fora do app (o usuário sai pro WhatsApp), então isso é a única forma de
  * garantir que o histórico exista mesmo se ninguém voltar pra marcar status.
+ *
+ * Junto vai a fotografia do envio (migration-05, `lib/fotografia.ts`): número,
+ * nome, valor, vencimento e cálculo LIDOS DO BANCO agora, não do navegador —
+ * e o link que o navegador abriu, guardado como veio, que é a prova do clique.
  */
-export async function registrarEnvio(tituloId: string, mensagem: string) {
+export async function registrarEnvio(tituloId: string, mensagem: string, linkAberto: string | null = null) {
   await exigirSessao();
+
+  // Sem a fotografia o registro não sai. Gravar só o texto e deixar o número
+  // em branco seria a trilha dizendo menos do que parece; falhar alto aqui é
+  // o mesmo critério do insert abaixo.
+  const { data: titulo } = await ler<{
+    valor: number;
+    data_vencimento: string;
+    clientes: { nome: string; telefone: string } | null;
+  } | null>(
+    (sinal) =>
+      supabase
+        .from('titulos')
+        .select('valor, data_vencimento, clientes(nome, telefone)')
+        .eq('id', tituloId)
+        .abortSignal(sinal)
+        .maybeSingle(),
+    'título do envio',
+  );
+  if (!titulo?.clientes) {
+    throw new Error('Não foi possível registrar o envio: o título não foi encontrado.');
+  }
+
+  const fotografia = fotografarEnvio({
+    titulo,
+    cliente: titulo.clientes,
+    linkAberto,
+    diasAtraso: calcularDiasAtraso(titulo.data_vencimento),
+  });
 
   // Falhar alto, pelo mesmo motivo de atualizarStatusTitulo abaixo: o envio
   // acontece FORA do app, então esta linha é a única prova de que a cobrança
@@ -65,13 +98,17 @@ export async function registrarEnvio(tituloId: string, mensagem: string) {
     (sinal) =>
       supabase
         .from('interacoes')
-        .insert({ titulo_id: tituloId, mensagem_enviada: mensagem, resultado: null })
+        .insert({ titulo_id: tituloId, mensagem_enviada: mensagem, resultado: null, ...fotografia })
         .abortSignal(sinal),
     'registro de envio',
   );
 
   if (!r.ok) {
-    throw new Error(`Não foi possível registrar o envio da mensagem. ${r.mensagem}`);
+    throw new Error(
+      faltaMigrationDaTrilha(r.codigo)
+        ? `Não foi possível registrar o envio da mensagem. ${MENSAGEM_FALTA_MIGRATION_DA_TRILHA}`
+        : `Não foi possível registrar o envio da mensagem. ${r.mensagem}`,
+    );
   }
 
   revalidatePath('/');
@@ -109,14 +146,23 @@ export async function atualizarStatusTitulo(
   const historico = pendente
     ? await gravar<null>(
         (sinal) =>
-          supabase.from('interacoes').update({ resultado: status }).eq('id', pendente.id).abortSignal(sinal),
+          supabase
+            .from('interacoes')
+            .update({ resultado: status, resultado_em: new Date().toISOString() })
+            .eq('id', pendente.id)
+            .abortSignal(sinal),
         'atualização da interação',
       )
     : await gravar<null>(
         (sinal) =>
           supabase
             .from('interacoes')
-            .insert({ titulo_id: tituloId, mensagem_enviada: mensagemGerada, resultado: status })
+            .insert({
+              titulo_id: tituloId,
+              mensagem_enviada: mensagemGerada,
+              resultado: status,
+              resultado_em: new Date().toISOString(),
+            })
             .abortSignal(sinal),
         'criação da interação',
       );
@@ -126,7 +172,8 @@ export async function atualizarStatusTitulo(
   // — e a ordem inversa é pior: título alterado, histórico perdido, sem sinal.
   if (!historico.ok) {
     throw new Error(
-      `Não foi possível registrar o histórico desta cobrança. ${historico.mensagem} ` +
+      `Não foi possível registrar o histórico desta cobrança. ` +
+      `${faltaMigrationDaTrilha(historico.codigo) ? MENSAGEM_FALTA_MIGRATION_DA_TRILHA : historico.mensagem} ` +
       `O título não foi alterado.`,
     );
   }

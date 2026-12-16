@@ -186,6 +186,40 @@ export function perfilarColunaData(celulas: string[]): PerfilDeData {
   return { ordem: 'dmy', provada: dmy };
 }
 
+/** Uma célula que provou a leitura da coluna, para a trilha de auditoria. */
+export interface ProvaDaColuna {
+  /** Posição da célula na lista recebida (0 = primeira linha de dados). */
+  indice: number;
+  celula: string;
+}
+
+/**
+ * A primeira célula que prova a convenção decidida para a coluna de valor.
+ * Não decide nada — `perfilarColunaValor` decide; isto só aponta a evidência,
+ * para a linha do tempo poder dizer "porque a linha 12 tinha 2.350,90".
+ * `null` quando a coluna não provou nada (ou provou os dois lados).
+ */
+export function provaDoPerfilDeValor(celulas: string[], perfil: PerfilDeValor): ProvaDaColuna | null {
+  if (!perfil.convencao || perfil.conflito) return null;
+  const indice = celulas.findIndex((c) => convencaoProvadaPelaCelula(c) === perfil.convencao);
+  return indice >= 0 ? { indice, celula: celulas[indice].trim() } : null;
+}
+
+/** O mesmo para a ordem dia/mês: a primeira data em que um lado não pode ser mês. */
+export function provaDoPerfilDeData(celulas: string[], perfil: PerfilDeData): ProvaDaColuna | null {
+  if (!perfil.provada || perfil.ordem === 'indefinida') return null;
+  const indice = celulas.findIndex((c) => {
+    const m = DATA_COM_DIA_E_MES.exec(c.trim());
+    if (!m) return false;
+    const a = Number(m[1]);
+    const b = Number(m[3]);
+    return perfil.ordem === 'dmy'
+      ? a > 12 && a <= 31 && b >= 1 && b <= 12
+      : b > 12 && b <= 31 && a >= 1 && a <= 12;
+  });
+  return indice >= 0 ? { indice, celula: celulas[indice].trim() } : null;
+}
+
 /**
  * Como a prévia descreve, em português, o que a coluna provou. Mostrado na tela
  * antes de confirmar: a decisão por coluna é uma interpretação, e interpretação

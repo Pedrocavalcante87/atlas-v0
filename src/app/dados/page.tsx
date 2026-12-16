@@ -256,8 +256,8 @@ export default function DadosPage() {
             <div className="divide-y divide-borda">
               <AcaoPerigo
                 titulo="Limpar títulos pagos"
-                descricao="Remove apenas títulos já pagos, com o histórico de interações deles. Títulos aguardando retorno (promessa ou sem resposta) ficam: continuam sendo dívida em aberto. O valor removido sai da apuração de recuperado."
-                impacto={`Remove ${plural(stats.titulosConcluidos, 'título pago', 'títulos pagos')} e o histórico deles.`}
+                descricao="Remove apenas títulos já pagos. O histórico de cobrança deles fica guardado como prova. Títulos aguardando retorno (promessa ou sem resposta) ficam: continuam sendo dívida em aberto. O valor removido sai da apuração de recuperado."
+                impacto={`Remove ${plural(stats.titulosConcluidos, 'título pago', 'títulos pagos')}. O histórico de cobrança fica.`}
                 rotuloBotao="Limpar pagos"
                 indisponivel={stats.titulosConcluidos === 0 ? 'Nenhum título pago para remover.' : undefined}
                 confirmando={confirmacao === 'concluidos'}
@@ -268,8 +268,8 @@ export default function DadosPage() {
               />
               <AcaoPerigo
                 titulo="Limpar tudo"
-                descricao="Remove todos os clientes, títulos e interações. O sistema fica em branco."
-                impacto={`Remove ${plural(stats.clientes, 'cliente', 'clientes')}, ${plural(stats.titulos, 'título', 'títulos')} e ${plural(stats.interacoes, 'interação', 'interações')}.`}
+                descricao="Remove todos os clientes e títulos. O histórico de cobrança e as planilhas importadas ficam guardados como prova e não aparecem mais nas telas."
+                impacto={`Remove ${plural(stats.clientes, 'cliente', 'clientes')} e ${plural(stats.titulos, 'título', 'títulos')}. Ficam ${plural(stats.interacoes, 'registro', 'registros')} de cobrança.`}
                 rotuloBotao="Limpar tudo"
                 indisponivel={stats.clientes === 0 && stats.titulos === 0 ? 'Não há dados para remover.' : undefined}
                 exigeFrase={FRASE_EXCLUIR_TUDO}

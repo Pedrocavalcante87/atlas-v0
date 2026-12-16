@@ -127,8 +127,8 @@ describe('montarLinhaDoTempo — interações e pagamento', () => {
     const l = montarLinhaDoTempo(TITULO, interacoes, LOTE, 14);
     const naoSabe = l.naoSabe.join('\n');
     expect(naoSabe).toContain('envio acontece fora dele');
-    expect(naoSabe).toContain('Para qual número e com qual nome');
-    expect(naoSabe).toContain('Quando cada resultado foi marcado');
+    expect(naoSabe).toContain('para qual número e com qual nome');
+    expect(naoSabe).toContain('Quando os resultados antigos foram marcados');
   });
 
   it('pago entra pela data de resolvido_em', () => {
@@ -173,12 +173,108 @@ describe('montarLinhaDoTempo — cálculo de hoje', () => {
 
 describe('lerLeituraDoLote', () => {
   it('ignora forma inesperada em vez de assumir padrão', () => {
-    expect(lerLeituraDoLote(null)).toEqual({ colunas: null, origem: null, valor: null, data: null });
-    expect(lerLeituraDoLote({ valor: { convencao: 'xx', conflito: false }, data: 'dmy' })).toEqual({
-      colunas: null,
-      origem: null,
-      valor: null,
-      data: null,
-    });
+    const vazio = { colunas: null, origem: null, valor: null, data: null, provas: { valor: null, data: null } };
+    expect(lerLeituraDoLote(null)).toEqual(vazio);
+    expect(lerLeituraDoLote({ valor: { convencao: 'xx', conflito: false }, data: 'dmy', provas: { valor: 3 } })).toEqual(vazio);
+  });
+});
+
+describe('montarLinhaDoTempo — fotografia (migration-05)', () => {
+  const LINHA = {
+    nome: 'Ana Souza',
+    telefone: '5511999998888',
+    valor: 1500,
+    data_vencimento: '2026-12-01',
+    original: { nome: 'Ana Souza', telefone: '(11) 99999-8888', valor: '1.500,00', data_vencimento: '01/12/2026' },
+  };
+  const LOTE_COM_PROVA = {
+    ...LOTE,
+    leitura: {
+      ...(LOTE.leitura as object),
+      provas: { valor: { linha: 12, celula: '2.350,90' }, data: { linha: 5, celula: '25/11/2026' } },
+    },
+  };
+
+  it('mostra as células como vieram, pelo nome da coluna, e a linha interpretada', () => {
+    const l = montarLinhaDoTempo(TITULO, [], LOTE_COM_PROVA, 14, LINHA);
+    const texto = tudo(l);
+    expect(texto).toContain('No arquivo: "Cliente" = "Ana Souza"; "Celular" = "(11) 99999-8888"; "Saldo" = "1.500,00"; "Vencto" = "01/12/2026".');
+    expect(texto).toContain('Lido como: Ana Souza, telefone +55 11 99999-8888');
+    expect(texto).toContain('importacao_linhas.original');
+    expect(l.naoSabe.join('\n')).not.toContain('texto original');
+    expect(l.naoSabe.join('\n')).not.toContain('nome que estava no arquivo');
+  });
+
+  it('cita a célula que provou a leitura de valor e de data', () => {
+    const texto = tudo(montarLinhaDoTempo(TITULO, [], LOTE_COM_PROVA, 14, LINHA));
+    expect(texto).toContain('(a linha 12 tinha "2.350,90")');
+    expect(texto).toContain('(a linha 5 tinha "25/11/2026")');
+  });
+
+  it('linha guardada sem as células originais: mostra a interpretada e diz o que falta', () => {
+    const l = montarLinhaDoTempo(TITULO, [], LOTE, 14, { ...LINHA, original: null });
+    expect(tudo(l)).toContain('Lido como: Ana Souza');
+    expect(l.naoSabe.join('\n')).toContain('células como vieram no arquivo não foi guardado');
+  });
+
+  it('linha indisponível não vira "não guardada"', () => {
+    const l = montarLinhaDoTempo(TITULO, [], LOTE, 14, 'indisponivel');
+    expect(l.naoSabe.join('\n')).toContain('A linha do arquivo não pôde ser lida agora');
+    expect(l.naoSabe.join('\n')).not.toContain('não foi guardado');
+  });
+
+  const ENVIO = {
+    id: 'int-3333',
+    data_envio: '2026-12-15T13:00:00',
+    mensagem_enviada: 'Oi Ana!',
+    resultado: null,
+    resultado_em: null,
+    telefone_destino: '5511999998888',
+    nome_destino: 'Ana Souza',
+    link_aberto: 'https://wa.me/5511999998888?text=Oi%20Ana!',
+    valor: 1500,
+    data_vencimento: '2026-12-01',
+    categoria: 'atraso_longo',
+    dias_atraso: 14,
+    regra_versao: 1,
+  };
+
+  it('envio com fotografia: número, nome e cálculo do momento', () => {
+    const l = montarLinhaDoTempo(TITULO, [ENVIO], LOTE, 20, LINHA);
+    const envio = l.eventos.find((e) => e.titulo === 'Mensagem aberta no WhatsApp')!;
+    expect(envio.detalhes[0]).toBe('WhatsApp aberto para +55 11 99999-8888, cliente "Ana Souza" no cadastro naquele momento.');
+    expect(envio.detalhes[1]).toMatch(/Naquele momento: R\$\s1\.500,00, vencimento 01\/12\/2026, 14 dias em atraso, atraso longo \(regra versão 1\)\./);
+    expect(l.naoSabe.join('\n')).not.toContain('para qual número');
+  });
+
+  it('link que aponta para outro número é sinalizado', () => {
+    const l = montarLinhaDoTempo(TITULO, [{ ...ENVIO, link_aberto: 'https://wa.me/5511888887777?text=x' }], LOTE, 20);
+    expect(tudo(l)).toContain('Atenção: o link aberto apontava para +55 11 88888-7777, diferente do cadastro.');
+  });
+
+  it('resultado com resultado_em vira um segundo momento', () => {
+    const l = montarLinhaDoTempo(
+      TITULO,
+      [{ ...ENVIO, resultado: 'promessa', resultado_em: '2026-12-16T10:00:00+00:00' }],
+      LOTE,
+      20,
+    );
+    expect(l.eventos.map((e) => e.titulo)).toEqual([
+      'Importado de planilha',
+      'Mensagem aberta no WhatsApp',
+      'Resultado marcado: prometeu pagar',
+    ]);
+    expect(l.naoSabe.join('\n')).not.toContain('resultados antigos');
+  });
+
+  it('resultado marcado sem envio não aparece como mensagem aberta', () => {
+    const l = montarLinhaDoTempo(
+      TITULO,
+      [{ id: 'int-4444', data_envio: '2026-12-16T10:00:00', mensagem_enviada: 'Oi', resultado: 'pago', resultado_em: '2026-12-16T10:00:00+00:00' }],
+      LOTE,
+      20,
+    );
+    expect(l.eventos.map((e) => e.titulo)).toEqual(['Importado de planilha', 'Resultado marcado: pago']);
+    expect(l.naoSabe.join('\n')).not.toContain('para qual número');
   });
 });

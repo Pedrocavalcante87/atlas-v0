@@ -168,9 +168,10 @@ function portasDoLote(importacaoId: string): Portas {
 }
 
 /**
- * Fecha o lote no estado em que a confirmação terminou. Confirmado, as linhas
- * encenadas saem — o que importa delas já está em `clientes` e `titulos`, com a
- * origem. Interrompido, elas ficam, para que confirmar de novo retome.
+ * Fecha o lote no estado em que a confirmação terminou. As linhas do lote
+ * ficam nos dois casos: interrompido, para que confirmar de novo retome;
+ * confirmado, porque são a prova do que o arquivo dizia (trilha de auditoria,
+ * migration-05). Até 2026-12-15 elas eram apagadas aqui.
  *
  * Falhar aqui não muda o que foi gravado e não pode virar erro de importação:
  * só fica registrado no log. O pior caso é um lote preso em 'confirmando', que
@@ -194,16 +195,6 @@ async function encerrarLote(importacaoId: string, status: 'confirmada' | 'interr
   if (!r.ok) {
     console.error(`[confirmar] não foi possível marcar o lote ${importacaoId} como ${status}:`, r.detalhe);
     return;
-  }
-  if (status === 'confirmada') {
-    const limpeza = await gravar(
-      (sinal) =>
-        supabase.from('importacao_linhas').delete().eq('importacao_id', importacaoId).abortSignal(sinal),
-      'remoção das linhas encenadas',
-    );
-    if (!limpeza.ok) {
-      console.error(`[confirmar] linhas encenadas do lote ${importacaoId} não foram removidas:`, limpeza.detalhe);
-    }
   }
 }
 

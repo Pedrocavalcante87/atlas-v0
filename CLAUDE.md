@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 336 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 352 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 336 casos, todos em src/lib/
+npm run test    # vitest — 352 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 336 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 352 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
@@ -247,8 +247,9 @@ cookie forjado), `rate-limit.ts` (janela, reinício e expurgo de entradas velhas
 (normalização de e-mail e derivação do segredo de sessão), `resposta-http.ts` (como o navegador
 lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é JSON), `format.ts`
 (plural, datas sem fuso, `timestamp` do banco lido como UTC, rótulo de vencimento), `contato.ts`
-(último contato por cliente, o rótulo "hoje às 10:32" e o de retorno à fila) e `linha-do-tempo.ts`
-(de onde veio cada título: lote, mapeamento, leitura, envios, cálculo de hoje e o que o Atlas não registrou).
+(último contato por cliente, o rótulo "hoje às 10:32" e o de retorno à fila), `linha-do-tempo.ts`
+(de onde veio cada título: lote, mapeamento, leitura, linha original, envios, cálculo de hoje e o que o Atlas não registrou)
+e `fotografia.ts` (o que o clique em "Enviar" grava: destino, cálculo do momento, versão da regra).
 
 **Validação visual existe**, fora da suíte: não há teste de componente, mas a interface pode ser
 exercitada num navegador real (Edge headless controlado por `puppeteer-core` instalado fora do
@@ -287,6 +288,7 @@ src/
 │   ├── format.ts       # exibição pura: moeda, plural, datas, `instanteDoBanco`, rótulo de vencimento
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
 │   ├── linha-do-tempo.ts # domínio puro: "de onde veio isto" de um título, com fontes e lacunas
+│   ├── fotografia.ts   # domínio puro: o que o envio grava (destino, cálculo, REGRA_VERSAO) + link wa.me
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
 │   ├── lote-importacao.ts # domínio puro do lote: id, prazo da prévia, por que não dá para confirmar
 │   ├── mapeamento.ts   # domínio puro: qual coluna é qual, memória por cabeçalho, fusão por telefone
@@ -308,7 +310,9 @@ supabase/
 ├── migration-01-ciclo-operacional.sql    # silenciado_ate / resolvido_em (banco existente)
 ├── migration-02-titulo-aberto-unico.sql  # índice único de título em aberto (banco existente)
 ├── migration-03-lote-de-importacao.sql   # lote de importação + origem do título (banco existente)
-└── migration-04-desfazer-importacao.sql  # função desfazer_importacao + status 'desfeita' (banco existente)
+├── migration-04-desfazer-importacao.sql  # função desfazer_importacao + status 'desfeita' (banco existente)
+├── migration-05-trilha-de-auditoria.sql  # fotografia do envio, linha original, hora do resultado (banco existente)
+└── migration-06-trilha-imutavel.sql      # interacoes somente inserção, lote/linha confirmados não se apagam
 ```
 
 Não existe camada de repositório/DAO: quem precisa de dado monta a query com `lib/supabase.ts`
@@ -491,8 +495,9 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   **reserva** o lote com um `update ... where status in ('previa','interrompida')` (atômico: a
   segunda confirmação recebe 409, não grava de novo), lê as linhas do banco e só então grava.
   Todo título importado nasce com `importacao_id` e `importacao_linha`. Lote que parou no meio fica
-  `interrompida` e pode ser confirmado de novo (a gravação é idempotente); confirmado, as linhas
-  encenadas são apagadas. Prévia não confirmada some na próxima análise depois de 24h
+  `interrompida` e pode ser confirmado de novo (a gravação é idempotente). As linhas do lote
+  **ficam** depois de confirmar e depois de desfazer (desde 2026-12-15, migration-05): são a prova
+  do que o arquivo dizia, com as quatro células mapeadas como vieram em `original`. Prévia não confirmada some na próxima análise depois de 24h
   (`lib/lote-importacao.ts`), **só** em `previa` — apagar um lote `interrompida` zeraria a origem
   dos títulos que ele já gravou. As duas pontas compartilham **duas** funções
   de `lib/csv-import.ts`, e é isso que garante que a prévia nunca prometa o que a gravação recusa:
@@ -508,6 +513,20 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   decisão. A prévia do desfazer (`GET /api/importacoes/[id]`) é só para a confirmação dizer o
   valor; o relatório final vem da função. Lote `desfeita` não é confirmável nem lembrado pelo
   mapeamento. Limitação: o nome de cliente que a importação trocou não volta.
+- **Todo envio grava a fotografia do que o Atlas entregou** (desde 2026-12-15, migration-05,
+  `lib/fotografia.ts`): número, nome, valor, vencimento, categoria, dias de atraso e
+  `REGRA_VERSAO`, **lidos do banco na Server Action**, não do navegador — mais o link que o
+  navegador abriu, guardado como veio. Sem a fotografia o registro do envio falha alto. A linha do
+  tempo (`lib/linha-do-tempo.ts`) prova o que o Atlas entregou, **nunca** o que foi enviado: o
+  envio acontece no WhatsApp de quem clica. Mudou categoria, score ou template? **Incremente
+  `REGRA_VERSAO`** em `lib/prioridade.ts`. Lacuna na trilha aparece como lacuna, nunca como
+  suposição.
+- **A trilha de auditoria é somente inserção** (desde 2026-12-15, migration-06). Nada na
+  aplicação apaga `interacoes`, nem lote confirmado e as linhas dele: o banco recusa. "Limpar
+  tudo" e "Limpar pagos" removem títulos e clientes e o histórico fica, com `titulo_id` nulo.
+  Precisa corrigir um registro? Não dá, por desenho — registre um novo. Expurgo por prazo (LGPD)
+  será uma migration própria, ato deliberado. Toda mutação nova em `interacoes` precisa caber nas
+  duas exceções do gatilho, ou falha.
 - **Status de título**: `aberto | pago | promessa | sem_resposta` (CHECK constraint no banco,
   `supabase/schema.sql`). Toda mudança de status gera/atualiza uma linha em `interacoes` e
   reescreve `data_promessa`/`silenciado_ate`/`resolvido_em` juntos (`actions/index.ts`), para não
@@ -561,6 +580,8 @@ Cada um está garantido por mecanismo, não por disciplina de quem escreve o có
 | Prévia e confirmação contam duplicata igual | `planejarImportacao` chamada nas duas pontas |
 | Confirmar o mesmo lote duas vezes não grava duas vezes | Reserva do lote por `update` condicional de status, atômico no Postgres; quem perde recebe 409 |
 | Desfazer importação nunca apaga título pago nem com histórico | `desfazer_importacao` (migration-04): filtro `status = 'aberto' and not exists interacoes`, com os títulos travados antes de decidir |
+| Envio registrado sempre diz para qual número e com que cálculo o Atlas abriu o WhatsApp | `registrarEnvio` lê título e cliente do banco e grava a fotografia no mesmo insert; sem ela, lança (migration-05) |
+| A trilha de auditoria não se apaga pela aplicação | Gatilhos da migration-06: `interacoes` recusa DELETE e todo UPDATE que não seja preencher um resultado vazio ou o `set null` de título apagado; lote fora de `previa` e as linhas dele recusam DELETE. Quem tem acesso de dono ao banco ainda pode desligá-los |
 | Todo título importado sabe de onde veio | `titulos.importacao_id` + `importacao_linha`, gravados no insert; `on delete set null` — apagar um lote nunca apaga dinheiro |
 | Falha de infraestrutura nunca é apresentada como erro do dado do usuário | `ehFalhaDeInfraestrutura` + `resultado: 'indisponivel'` |
 | Nenhuma requisição fica pendurada indefinidamente | Prazos de 8s/15s em `supabase-io.ts` |
@@ -694,6 +715,17 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
      `desfeita`, coluna `importacoes.desfeita_em`. Não apaga nada. A função só pode ser
      executada por `service_role` (o arquivo revoga de `public`, `anon` e `authenticated`). Sem
      ela, "Desfazer" responde com a instrução de rodá-la (`faltaMigrationDoDesfazer`).
+  5. `supabase/migration-05-trilha-de-auditoria.sql` — colunas da fotografia do envio em
+     `interacoes` (`telefone_destino`, `nome_destino`, `link_aberto`, `valor`, `data_vencimento`,
+     `categoria`, `dias_atraso`, `regra_versao`, `resultado_em`), `importacao_linhas.original`, e
+     `desfazer_importacao` sem apagar as linhas do lote. Não apaga nada. **Rodar antes de usar a
+     versão que a acompanha**: sem ela, registrar envio e analisar arquivo falham com a instrução
+     de rodá-la (`faltaMigrationDaTrilha`).
+  6. `supabase/migration-06-trilha-imutavel.sql` — `interacoes.titulo_id` vira `on delete set
+     null` e gatilhos tornam `interacoes` somente inserção (só aceita preencher um resultado vazio
+     e o `set null`), e proíbem apagar lote fora de `previa` e as linhas dele. Não apaga nada.
+     **Rodar antes de usar a versão que a acompanha**: sem ela, "Limpar tudo" (que deixou de
+     apagar `interacoes`) levaria o histórico em cascata junto com os títulos.
 - RLS está habilitado em **todas** as tabelas **sem nenhuma política** (tabela nova nasce com
   `enable row level security` no mesmo arquivo que a cria — `importacao_linhas` tem nome e
   telefone) — isso bloqueia totalmente a chave

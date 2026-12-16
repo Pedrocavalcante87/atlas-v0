@@ -46,7 +46,7 @@ um repositório; ela impede que cada ponto de chamada invente o próprio tratame
 | **Domínio de priorização** | `src/lib/prioridade.ts`, `src/lib/templates.ts`, `src/types/index.ts` | Cálculo de urgência/score, agrupamento por cliente, geração de mensagens |
 | **Formatação de exibição** | `src/lib/format.ts` | Moeda, plural, telefone, data de calendário sem passar por fuso, hora, rótulo de vencimento ("12 dias em atraso", "vence amanhã") e `instanteDoBanco` — que lê como UTC o `timestamp` sem fuso que o banco devolve (ver §10) |
 | **Último contato** | `src/lib/contato.ts` | Último contato por cliente a partir de `interacoes.data_envio`, o rótulo "hoje às 10:32" / "há 3 dias" e o rótulo de retorno à fila (`rotuloReentrada`). Apresentação, não regra de negócio: "hoje" usa o mesmo relógio de `calcularDiasAtraso`. O domínio chama de `promessa_vencida` também a promessa PARA HOJE; o rótulo a distingue ("promessa para hoje"), porque no próprio dia ela não foi quebrada |
-| **Linha do tempo do título (auditoria)** | `src/lib/linha-do-tempo.ts`, `src/components/LinhaDoTempo.tsx`, `src/app/clientes/[id]/page.tsx` | "De onde veio isto" em cada título do histórico do cliente: arquivo e linha (`importacoes` + `titulos.importacao_id`/`importacao_linha`), mapeamento de colunas e como valor/data foram lidos (`importacoes.leitura`), cada interação com o texto montado, o pagamento (`resolvido_em`) e o cálculo de prioridade **de hoje**. Cada evento cita a tabela/coluna de onde saiu. O que não está gravado vai para "O que o Atlas não registrou" — nunca é preenchido com suposição. A leitura dos lotes falhar não derruba a página: o título diz que a origem não pôde ser lida agora. Ver PLANEJAMENTO.md, "Trilha de auditoria" |
+| **Linha do tempo do título (auditoria)** | `src/lib/linha-do-tempo.ts`, `src/components/LinhaDoTempo.tsx`, `src/app/clientes/[id]/page.tsx` | "De onde veio isto" em cada título do histórico do cliente: arquivo e linha (`importacoes` + `titulos.importacao_id`/`importacao_linha`), mapeamento de colunas e como valor/data foram lidos (`importacoes.leitura`), a linha do arquivo como veio (`importacao_linhas.original`, migration-05), cada interação com o texto montado e a fotografia do envio (número, nome, link, cálculo e versão da regra no momento — `lib/fotografia.ts`), a hora em que o resultado foi marcado (`resultado_em`), o pagamento (`resolvido_em`) e o cálculo de prioridade **de hoje**. Cada evento cita a tabela/coluna de onde saiu. O que não está gravado vai para "O que o Atlas não registrou" — nunca é preenchido com suposição. A leitura dos lotes falhar não derruba a página: o título diz que a origem não pôde ser lida agora. Ver PLANEJAMENTO.md, "Trilha de auditoria" |
 | **Leitura de resposta HTTP (navegador)** | `src/lib/resposta-http.ts` | `chamarApi` / `lerResposta`: o que as telas de login, importação e dados usam no lugar de `fetch` + `res.json()`. Classifica a resposta em ok, erro com corpo, sessão expirada (desvio para `/login`), sem conexão e corpo inválido. Nunca rejeita. A frase final é de quem chama |
 | **Lista do dia (apresentação)** | `src/app/page.tsx`, `src/components/FilaCobranca.tsx`, `src/components/ClienteLinha.tsx` | Renderiza a fila priorizada como TABELA, uma linha por cliente, e captura as ações. Cada linha mostra o último contato e, se for o caso, por que o título voltou à fila. A linha expande para a mensagem consolidada, o envio pelo WhatsApp e os títulos individuais, onde o resultado é registrado. "Pago" pede confirmação |
 | **Avisos flutuantes** | `src/components/Avisos.tsx` | Provedor no layout (`useAvisos`) para a confirmação de um registro. Fica fora da fila porque a revalidação tira da tela a linha que acabou de ser registrada |
@@ -201,7 +201,7 @@ Passo 2 — confirmação (grava no banco, EM LOTE):
     → lê títulos 'aberto' dos clientes envolvidos, em lotes de 100 ids, paginado
     → planejarImportacao decide EM MEMÓRIA quem inserir e quem é duplicata
     → insert de títulos em lotes de 500, cada um com importacao_id + importacao_linha
-    → fecha o lote: 'confirmada' (e apaga as linhas encenadas) ou 'interrompida'
+    → fecha o lote: 'confirmada' ou 'interrompida' (as linhas ficam nos dois casos — migration-05)
     → responde { resultado, count, duplicatas, naoGravadas, errors, message }
 ```
 
@@ -661,7 +661,9 @@ autenticação por credencial única da empresa (e-mail + senha) sem usuários i
   de prévia. Continua assim — não é um problema, é intencional.
 - Não há forma de editar um cliente ou título já importado (nome/telefone errado) pela aplicação —
   a única saída é apagar tudo em `/dados` ou alterar direto no banco. Não endereçado.
-- **"Limpar títulos pagos" destrói o histórico da receita recuperada.** A ação apaga as linhas
+- **"Limpar títulos pagos" destrói o histórico da receita recuperada.** (Desde a migration-06 o
+  histórico de **cobrança** fica — `interacoes` é somente inserção —, mas o `resolvido_em` sai com o
+  título.) A ação apaga as linhas
   pagas, e com elas o `resolvido_em` que sustenta a apuração dos últimos 30 dias — o valor
   simplesmente sai do número. Não é bug (a ação é declaradamente irreversível e a UI avisa), mas
   passou a ter um custo que antes não existia. Se a apuração virar algo que a empresa acompanha

@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 336 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 352 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 336 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 352 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -318,11 +318,11 @@ novo. A escolha de colunas daquela importação deixa de ser lembrada.
 
 | Ação | O que remove |
 |---|---|
-| Limpar títulos pagos | **Apenas** títulos já pagos, com o histórico de interações deles. Títulos aguardando follow-up (promessa ou sem resposta) são preservados — continuam sendo dívida em aberto. |
-| Limpar tudo | Remove absolutamente todos os dados (clientes, títulos, interações). O sistema volta ao estado inicial. |
+| Limpar títulos pagos | **Apenas** títulos já pagos. O histórico de cobrança deles fica guardado (trilha de auditoria). Títulos aguardando follow-up (promessa ou sem resposta) são preservados — continuam sendo dívida em aberto. |
+| Limpar tudo | Remove todos os clientes e títulos; as telas voltam ao estado inicial. O histórico de cobrança e as planilhas importadas **ficam no banco** como prova — o banco recusa apagá-los (migration-06). |
 
 > ⚠️ Ambas as ações são **irreversíveis**. Há uma etapa de confirmação antes de executar, que diz
-> exatamente o que vai sumir ("Remove 11 clientes, 11 títulos e 3 interações"). **Limpar tudo**
+> exatamente o que vai sumir ("Remove 11 clientes e 11 títulos. Ficam 3 registros de cobrança."). **Limpar tudo**
 > só libera o botão depois que você digita `EXCLUIR TUDO`.
 >
 > Atenção ao "Limpar títulos pagos": apagar um título pago também apaga o registro de que ele foi
@@ -442,18 +442,24 @@ importacoes                    (um por análise de arquivo)
   confirmada_em    TIMESTAMPTZ (nullable)
   desfeita_em      TIMESTAMPTZ (nullable — quando a importação foi desfeita)
 
-importacao_linhas              (o que a prévia leu; apagadas ao confirmar)
+importacao_linhas              (o que a prévia leu; ficam após confirmar e desfazer — prova da origem)
   id               UUID (PK)
   importacao_id    UUID (FK → importacoes, ON DELETE CASCADE)
   linha            INTEGER     (único por importação)
   nome, telefone, valor, data_vencimento
+  original         JSONB       (nullable — as 4 células mapeadas como vieram no arquivo)
 
 interacoes
   id               UUID (PK)
-  titulo_id        UUID (FK → titulos, ON DELETE CASCADE)
+  titulo_id        UUID (FK → titulos, ON DELETE SET NULL — apagar o título não apaga o histórico)
+                   -- somente inserção (migration-06): só aceita marcar um resultado vazio
   mensagem_enviada TEXT
   data_envio       TIMESTAMP   (sem fuso, gravado em UTC)
   resultado        TEXT
+  resultado_em     TIMESTAMPTZ (nullable — quando o resultado foi marcado)
+  -- fotografia do envio, gravada no clique (nulos em interação antiga):
+  telefone_destino, nome_destino, link_aberto, valor, data_vencimento,
+  categoria, dias_atraso, regra_versao
 ```
 
 > As colunas `TIMESTAMP` **não guardam fuso**: o Postgres do Supabase as preenche em UTC, e o
@@ -486,7 +492,7 @@ uma cobrança nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 336 casos em 15 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 352 casos em 16 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -513,10 +519,22 @@ supabase/migration-01-ciclo-operacional.sql
 supabase/migration-02-titulo-aberto-unico.sql
 supabase/migration-03-lote-de-importacao.sql
 supabase/migration-04-desfazer-importacao.sql
+supabase/migration-05-trilha-de-auditoria.sql
+supabase/migration-06-trilha-imutavel.sql
 ```
 
 A **04** cria a função `desfazer_importacao` e o status `desfeita`. Não apaga nada. Sem ela, o
 botão "Desfazer" em Gerenciar dados responde com a instrução de rodar este arquivo.
+
+A **05** acrescenta a trilha de auditoria: a fotografia de cada envio (número, nome, link, cálculo
+e versão da regra), a hora em que o resultado foi marcado e a linha original do arquivo, que deixa
+de ser apagada ao confirmar. Não apaga nada. **Rode antes de usar esta versão**: sem ela, registrar
+um envio e analisar um arquivo falham com a instrução de rodá-la.
+
+A **06** torna a trilha imutável: o histórico de cobrança passa a ser somente inserção, apagar um
+título não apaga mais o histórico dele, e linha e lote de importação confirmados não podem ser
+apagados. Não apaga nada. **Rode antes de usar esta versão**: sem ela, "Limpar tudo" apagaria o
+histórico em cascata junto com os títulos.
 
 A **03** cria o lote de importação: a prévia guarda o que leu e a confirmação lê de lá, e todo
 título importado passa a saber de que importação e de que linha veio. Não apaga nada. Sem ela, a
@@ -601,7 +619,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 15 arquivos, 336 casos — deve passar em ~2s
+npm run test        # 16 arquivos, 352 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -611,7 +629,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  336 passed (336)
+      Tests  352 passed (352)
 ```
 
 ### 1. Testes automatizados
@@ -622,7 +640,9 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 
 | Arquivo | Casos | O que garante |
 |---|---|---|
-| `src/lib/csv-import.test.ts` | 100 | Normalização de valor, data e telefone; **formato decidido pela coluna**; reconhecimento de colunas por alias; recusa de valor ambíguo; validação de linha; **paridade entre prévia e confirmação** (nada aprovado na prévia pode ser recusado na gravação); deduplicação e plano de importação |
+| `src/lib/csv-import.test.ts` | 112 | Normalização de valor, data e telefone; **formato decidido pela coluna**; reconhecimento de colunas por alias; recusa de valor ambíguo; validação de linha; **paridade entre prévia e confirmação** (nada aprovado na prévia pode ser recusado na gravação); deduplicação e plano de importação |
+| `src/lib/linha-do-tempo.test.ts` | 25 | "De onde veio isto": origem com arquivo, linha, mapeamento e leitura; linha original; envio com a fotografia do momento; link que aponta para outro número; lacunas ditas como lacunas, nunca preenchidas; falha de leitura que não vira "sem origem" |
+| `src/lib/fotografia.test.ts` | 5 | O que o envio grava: destino, cálculo do momento, mesma categoria da fila, versão da regra; leitura do número de um link `wa.me` |
 | `src/lib/prioridade.test.ts` | 38 | Dias de atraso, categorização, score, agrupamento por cliente e o ciclo de vida (`estaNaFilaHoje`): quando promessa e silêncio devolvem o título à fila |
 | `src/lib/sessao.test.ts` | 25 | Cookie de sessão: assinatura válida, recusa de valor forjado ou adulterado, expiração verificada no servidor, vínculo com o segredo |
 | `src/lib/supabase-io.test.ts` | 20 | Política de acesso ao banco: prazo (timeout), classificação de falha de infraestrutura, paginação que busca **todas** as páginas |
@@ -786,8 +806,8 @@ cada resultado registrado remove só o título certo.
 1. Acesse **"Dados"** e confira os números contra o que você importou.
 2. **"Limpar títulos pagos"** → a confirmação diz quantos títulos saem; só os pagos somem, e
    promessa e sem resposta permanecem.
-3. **"Limpar tudo"** → o botão só libera depois que você digita `EXCLUIR TUDO`; o sistema volta ao
-   estado inicial.
+3. **"Limpar tudo"** → o botão só libera depois que você digita `EXCLUIR TUDO`; as telas voltam
+   ao estado inicial, e a contagem de interações continua a mesma (a trilha fica no banco).
 
 ✅ **Passou se:** a limpeza parcial preserva o que ainda é dívida em aberto.
 
@@ -872,13 +892,14 @@ correto: zero seria uma afirmação falsa sobre dinheiro.
 Sem a **migration-03**, analisar um arquivo responde com a instrução de rodar
 `supabase/migration-03-lote-de-importacao.sql` — nada é gravado. Sem a **migration-04**, desfazer
 uma importação responde com a instrução de rodar `supabase/migration-04-desfazer-importacao.sql` —
-nada é removido.
+nada é removido. Sem a **migration-05**, registrar um envio e analisar um arquivo respondem com a
+instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 ### 5. Checklist de aceitação
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 336/336 |
+| 1 | Suíte automatizada verde | `npm run test` → 352/352 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -956,7 +977,9 @@ supabase/
 ├── migration-01-ciclo-operacional.sql    # Colunas do ciclo — bancos já existentes
 ├── migration-02-titulo-aberto-unico.sql  # Índice único de título em aberto
 ├── migration-03-lote-de-importacao.sql   # Lote de importação e origem de cada título
-└── migration-04-desfazer-importacao.sql  # Desfazer uma importação (função no banco)
+├── migration-04-desfazer-importacao.sql  # Desfazer uma importação (função no banco)
+├── migration-05-trilha-de-auditoria.sql  # Fotografia do envio e linha original (auditoria)
+└── migration-06-trilha-imutavel.sql      # Histórico de cobrança e lotes não se apagam
 
 teste.csv          # Planilha de exemplo — caso simples
 teste_varejo.csv   # Planilha de exemplo — caso realista (ERP, formatos misturados, linhas ruins)

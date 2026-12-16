@@ -26,7 +26,7 @@ import Badge, { tomDaCategoria } from '@/components/ui/Badge';
 import { estiloBotao } from '@/components/ui/Botao';
 import { IconeTelefone } from '@/components/ui/Icone';
 import LinhaDoTempo from '@/components/LinhaDoTempo';
-import { montarLinhaDoTempo, type LoteParaLinhaDoTempo } from '@/lib/linha-do-tempo';
+import { montarLinhaDoTempo, type LinhaDoArquivo, type LoteParaLinhaDoTempo } from '@/lib/linha-do-tempo';
 
 export const metadata: Metadata = { title: 'Histórico do cliente' };
 
@@ -151,6 +151,33 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
     } catch (e) {
       console.error('[clientes/[id]] lotes de importação não puderam ser lidos:', e);
       lotes = 'indisponivel';
+    }
+  }
+
+  // A linha do arquivo de cada título (`importacao_linhas`). Até a
+  // migration-05 elas eram apagadas ao confirmar, então lote antigo não tem.
+  // O filtro por lote e por número de linha traz um superconjunto pequeno;
+  // a correspondência exata (lote, linha) é feita em memória.
+  type LinhaLida = LinhaDoArquivo & { id: string; importacao_id: string; linha: number };
+  const chaveDaLinha = (lote: string, linha: number) => `${lote}#${linha}`;
+  const numerosDeLinha = [
+    ...new Set(titulos.map((t) => t.importacao_linha).filter((v): v is number => typeof v === 'number')),
+  ];
+  let linhasDoArquivo: Map<string, LinhaDoArquivo> | 'indisponivel' = new Map();
+  if (idsDeLote.length > 0 && numerosDeLinha.length > 0) {
+    try {
+      const lidas = await lerPaginado<LinhaLida>((s, apos, limite) => {
+        const base = supabase
+          .from('importacao_linhas')
+          .select('id, importacao_id, linha, nome, telefone, valor, data_vencimento, original', { count: 'exact' })
+          .in('importacao_id', idsDeLote)
+          .in('linha', numerosDeLinha);
+        return (apos ? base.gt('id', apos) : base).order('id').limit(limite).abortSignal(s);
+      }, 'linhas de importação do cliente');
+      linhasDoArquivo = new Map(lidas.map((l) => [chaveDaLinha(l.importacao_id, l.linha), l]));
+    } catch (e) {
+      console.error('[clientes/[id]] linhas de importação não puderam ser lidas:', e);
+      linhasDoArquivo = 'indisponivel';
     }
   }
 
@@ -279,6 +306,11 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
                           ? (lotes.get(titulo.importacao_id) ?? null)
                           : null,
                       dias,
+                      linhasDoArquivo === 'indisponivel'
+                        ? 'indisponivel'
+                        : titulo.importacao_id && titulo.importacao_linha != null
+                          ? (linhasDoArquivo.get(chaveDaLinha(titulo.importacao_id, titulo.importacao_linha)) ?? null)
+                          : null,
                     )}
                   />
                 </li>

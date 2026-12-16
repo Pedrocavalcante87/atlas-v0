@@ -4,6 +4,7 @@ import { useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import type { ClienteAgrupado, StatusTitulo } from '@/types';
 import { registrarEnvio, atualizarStatusTitulo } from '@/actions';
+import { linkWhatsApp } from '@/lib/fotografia';
 import { DIAS_SILENCIO_SEM_RESPOSTA } from '@/lib/prioridade';
 import { rotuloReentrada } from '@/lib/contato';
 import {
@@ -37,9 +38,6 @@ interface Props {
   hoje: string;
 }
 
-function linkWhatsApp(telefone: string, mensagem: string) {
-  return `https://wa.me/${telefone}?text=${encodeURIComponent(mensagem)}`;
-}
 
 
 const ROTULO_RESOLVIDO: Record<StatusTitulo, string> = {
@@ -90,7 +88,9 @@ export default function ClienteLinha({ grupo, contato, hoje }: Props) {
     // chegaram a ser registrados. "Falhou" e "falhou 1 de 3" são situações
     // diferentes para quem vai conferir o histórico depois.
     const r = await Promise.allSettled(
-      pendentes.map((t) => registrarEnvio(t.id, mensagemConsolidada)),
+      pendentes.map((t) =>
+        registrarEnvio(t.id, mensagemConsolidada, linkWhatsApp(cliente.telefone, mensagemConsolidada)),
+      ),
     );
     const falhas = r.filter((x) => x.status === 'rejected').length;
 

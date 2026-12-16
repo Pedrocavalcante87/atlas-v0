@@ -14,10 +14,19 @@
 // 'indisponivel', se a leitura falhou.
 // ---------------------------------------------------------------------------
 
-import { categorizarTitulo } from './prioridade';
+import { categorizarTitulo, REGRA_VERSAO } from './prioridade';
+import { telefoneDoLink } from './fotografia';
 import { descreverLeitura, type PerfilDeData, type PerfilDeValor } from './csv-import';
 import { CAMPOS, ROTULO_DO_CAMPO, type Campo, type OrigemDoMapeamento } from './mapeamento';
-import { dataLocalISO, formatarData, formatarHora, formatarMoeda, instanteDoBanco, plural } from './format';
+import {
+  dataLocalISO,
+  formatarData,
+  formatarHora,
+  formatarMoeda,
+  formatarTelefone,
+  instanteDoBanco,
+  plural,
+} from './format';
 
 export interface LoteParaLinhaDoTempo {
   id: string;
@@ -44,6 +53,26 @@ export interface InteracaoParaLinhaDoTempo {
   data_envio: string;
   mensagem_enviada: string | null;
   resultado: string | null;
+  // Fotografia do envio (migration-05). Ausentes/nulos em interação antiga.
+  resultado_em?: string | null;
+  telefone_destino?: string | null;
+  nome_destino?: string | null;
+  link_aberto?: string | null;
+  valor?: number | null;
+  data_vencimento?: string | null;
+  categoria?: string | null;
+  dias_atraso?: number | null;
+  regra_versao?: number | null;
+}
+
+/** A linha do arquivo de onde o título veio (`importacao_linhas`). */
+export interface LinhaDoArquivo {
+  nome: string;
+  telefone: string;
+  valor: number;
+  data_vencimento: string;
+  /** As células mapeadas como vieram (migration-05). Nulo em lote anterior. */
+  original: unknown;
 }
 
 export interface EventoDaLinhaDoTempo {
@@ -80,11 +109,23 @@ const ROTULO_ORIGEM: Record<OrigemDoMapeamento, string> = {
 // mapeamento não têm `origem`. Campo ausente ou com forma inesperada vira
 // "não registrado", nunca um valor padrão — o padrão seria uma afirmação.
 
+interface ProvaGravada {
+  linha: number;
+  celula: string;
+}
+
 interface LeituraDoLote {
   colunas: Partial<Record<Campo, string>> | null;
   origem: OrigemDoMapeamento | null;
   valor: PerfilDeValor | null;
   data: PerfilDeData | null;
+  provas: { valor: ProvaGravada | null; data: ProvaGravada | null };
+}
+
+function lerProva(v: unknown): ProvaGravada | null {
+  return ehObjeto(v) && typeof v.linha === 'number' && typeof v.celula === 'string'
+    ? { linha: v.linha, celula: v.celula }
+    : null;
 }
 
 function ehObjeto(v: unknown): v is Record<string, unknown> {
@@ -92,7 +133,9 @@ function ehObjeto(v: unknown): v is Record<string, unknown> {
 }
 
 export function lerLeituraDoLote(leitura: unknown): LeituraDoLote {
-  if (!ehObjeto(leitura)) return { colunas: null, origem: null, valor: null, data: null };
+  if (!ehObjeto(leitura)) {
+    return { colunas: null, origem: null, valor: null, data: null, provas: { valor: null, data: null } };
+  }
 
   let colunas: Partial<Record<Campo, string>> | null = null;
   if (ehObjeto(leitura.colunas)) {
@@ -120,7 +163,19 @@ export function lerLeituraDoLote(leitura: unknown): LeituraDoLote {
       ? { ordem: d.ordem, provada: d.provada }
       : null;
 
-  return { colunas, origem, valor, data };
+  const provas = ehObjeto(leitura.provas)
+    ? { valor: lerProva(leitura.provas.valor), data: lerProva(leitura.provas.data) }
+    : { valor: null, data: null };
+
+  return { colunas, origem, valor, data, provas };
+}
+
+/** As quatro células de `importacao_linhas.original`, ou null se a forma não bate. */
+function lerOriginal(original: unknown): Partial<Record<Campo, string>> | null {
+  if (!ehObjeto(original)) return null;
+  const r: Partial<Record<Campo, string>> = {};
+  for (const c of CAMPOS) if (typeof original[c] === 'string') r[c] = original[c] as string;
+  return Object.keys(r).length > 0 ? r : null;
 }
 
 // ---- Montagem ---------------------------------------------------------------
@@ -137,6 +192,7 @@ function idCurto(id: string): string {
 function eventosDaOrigem(
   titulo: TituloParaLinhaDoTempo,
   lote: LoteParaLinhaDoTempo | null | 'indisponivel',
+  linhaDoArquivo: LinhaDoArquivo | null | 'indisponivel',
   naoSabe: string[],
 ): EventoDaLinhaDoTempo[] {
   const gravado = `Gravado como ${formatarMoeda(titulo.valor)}, vencimento ${formatarData(titulo.data_vencimento)}.`;
@@ -182,30 +238,60 @@ function eventosDaOrigem(
     naoSabe.push('Quais colunas do arquivo viraram nome, telefone, valor e vencimento: o lote não registrou o mapeamento.');
   }
 
+  const porProva = (p: ProvaGravada | null) => (p ? ` (a linha ${p.linha} tinha "${p.celula}")` : '');
   if (leitura.valor && leitura.data) {
     const texto = descreverLeitura(leitura.valor, leitura.data);
-    detalhes.push(`Valores lidos em ${texto.valor}.`, `Datas lidas em ${texto.data}.`);
+    detalhes.push(
+      `Valores lidos em ${texto.valor}${porProva(leitura.provas.valor)}.`,
+      `Datas lidas em ${texto.data}${porProva(leitura.provas.data)}.`,
+    );
   } else {
     naoSabe.push('Como valor e data foram interpretados: o lote não registrou a leitura.');
   }
 
+  const fontes = [
+    `importacoes (lote ${idCurto(lote.id)}): arquivo_nome, criado_em, confirmada_em, leitura`,
+    'titulos.importacao_id, titulos.importacao_linha',
+  ];
+
+  const original = linhaDoArquivo && linhaDoArquivo !== 'indisponivel' ? lerOriginal(linhaDoArquivo.original) : null;
+  if (original) {
+    const celulas = CAMPOS.filter((c) => original[c] !== undefined).map(
+      (c) => `${leitura.colunas?.[c] ? `"${leitura.colunas[c]}"` : ROTULO_DO_CAMPO[c]} = "${original[c]}"`,
+    );
+    detalhes.push(`No arquivo: ${celulas.join('; ')}.`);
+    fontes.push('importacao_linhas.original');
+  }
+  if (linhaDoArquivo && linhaDoArquivo !== 'indisponivel') {
+    detalhes.push(
+      `Lido como: ${linhaDoArquivo.nome}, telefone ${formatarTelefone(linhaDoArquivo.telefone)}, ` +
+        `${formatarMoeda(linhaDoArquivo.valor)}, vencimento ${formatarData(linhaDoArquivo.data_vencimento)}.`,
+    );
+    fontes.push('importacao_linhas: nome, telefone, valor, data_vencimento');
+  }
+
   detalhes.push(gravado);
 
-  naoSabe.push(
-    `O texto original da linha ${titulo.importacao_linha ?? ''} não foi guardado: ao confirmar, o Atlas apagava as linhas lidas. ` +
-      'Valor e vencimento acima são o que foi gravado, já interpretados.',
-    'O nome que estava no arquivo não foi guardado. Se outra importação trouxe outro nome para o mesmo telefone, o cadastro mostra o mais recente.',
-  );
+  if (linhaDoArquivo === 'indisponivel') {
+    naoSabe.push('A linha do arquivo não pôde ser lida agora. Recarregue a página para vê-la.');
+  } else if (!linhaDoArquivo) {
+    naoSabe.push(
+      `O texto original da linha ${titulo.importacao_linha ?? ''} não foi guardado: até 15/12/2026, o Atlas apagava as linhas lidas ao confirmar. ` +
+        'Valor e vencimento acima são o que foi gravado, já interpretados.',
+      'O nome que estava no arquivo não foi guardado. Se outra importação trouxe outro nome para o mesmo telefone, o cadastro mostra o mais recente.',
+    );
+  } else if (!original) {
+    naoSabe.push(
+      'O texto das células como vieram no arquivo não foi guardado para este lote; acima está a linha já interpretada.',
+    );
+  }
 
   const eventos: EventoDaLinhaDoTempo[] = [
     {
       quando: instanteDoBanco(lote.confirmada_em ?? lote.criado_em),
       titulo: 'Importado de planilha',
       detalhes,
-      fontes: [
-        `importacoes (lote ${idCurto(lote.id)}): arquivo_nome, criado_em, confirmada_em, leitura`,
-        'titulos.importacao_id, titulos.importacao_linha',
-      ],
+      fontes,
     },
   ];
 
@@ -221,27 +307,101 @@ function eventosDaOrigem(
   return eventos;
 }
 
+const ROTULO_CATEGORIA: Record<string, string> = {
+  atraso_longo: 'atraso longo',
+  atraso_leve: 'atraso leve',
+  preventivo: 'preventivo',
+};
+
+/** O que o Atlas entregou no clique, quando a fotografia existe (migration-05). */
+function detalhesDaFotografia(i: InteracaoParaLinhaDoTempo): string[] {
+  if (!i.telefone_destino) return [];
+  const d = [
+    `WhatsApp aberto para ${formatarTelefone(i.telefone_destino)}` +
+      (i.nome_destino ? `, cliente "${i.nome_destino}" no cadastro naquele momento.` : '.'),
+  ];
+  const noLink = i.link_aberto ? telefoneDoLink(i.link_aberto) : null;
+  if (i.link_aberto && noLink !== i.telefone_destino) {
+    d.push(
+      noLink
+        ? `Atenção: o link aberto apontava para ${formatarTelefone(noLink)}, diferente do cadastro.`
+        : 'Atenção: o link registrado não é um link de WhatsApp reconhecido.',
+    );
+  }
+  if (i.valor != null && i.data_vencimento && i.dias_atraso != null) {
+    const situacao =
+      i.dias_atraso > 0
+        ? `${plural(i.dias_atraso, 'dia', 'dias')} em atraso`
+        : i.dias_atraso === 0
+          ? 'vencendo no dia'
+          : `a ${plural(-i.dias_atraso, 'dia', 'dias')} do vencimento`;
+    d.push(
+      `Naquele momento: ${formatarMoeda(i.valor)}, vencimento ${formatarData(i.data_vencimento)}, ${situacao}` +
+        (i.categoria ? `, ${ROTULO_CATEGORIA[i.categoria] ?? i.categoria}` : '') +
+        (i.regra_versao != null ? ` (regra versão ${i.regra_versao}).` : '.'),
+    );
+  }
+  return d;
+}
+
 function eventosDasInteracoes(
   interacoes: InteracaoParaLinhaDoTempo[],
   naoSabe: string[],
 ): EventoDaLinhaDoTempo[] {
   if (interacoes.length === 0) return [];
 
-  const eventos = interacoes.map((i) => ({
-    quando: instanteDoBanco(i.data_envio),
-    titulo: i.resultado
-      ? `Cobrança registrada · resultado: ${ROTULO_RESULTADO[i.resultado] ?? i.resultado}`
-      : 'Mensagem aberta no WhatsApp',
-    detalhes: i.mensagem_enviada ? [`Texto montado pelo Atlas: "${i.mensagem_enviada}"`] : ['Nenhum texto registrado.'],
-    fontes: [`interacoes (${idCurto(i.id)}): data_envio, mensagem_enviada, resultado`],
-  }));
+  const eventos: EventoDaLinhaDoTempo[] = [];
+  for (const i of interacoes) {
+    const texto = i.mensagem_enviada ? `Texto montado pelo Atlas: "${i.mensagem_enviada}"` : 'Nenhum texto registrado.';
+    const rotulo = i.resultado ? (ROTULO_RESULTADO[i.resultado] ?? i.resultado) : null;
+    const fonte = `interacoes (${idCurto(i.id)})`;
+
+    // Resultado marcado sem clique em "Enviar" (migration-05 em diante): só
+    // a marcação. O texto aqui é o que a fila mostrava, não algo que saiu.
+    if (rotulo && i.resultado_em && !i.telefone_destino) {
+      eventos.push({
+        quando: instanteDoBanco(i.resultado_em),
+        titulo: `Resultado marcado: ${rotulo}`,
+        detalhes: ['Sem envio registrado antes da marcação.'],
+        fontes: [`${fonte}: resultado, resultado_em`],
+      });
+      continue;
+    }
+
+    // Com `resultado_em`, envio e marcação são dois momentos; sem ele
+    // (interação antiga), só se sabe quando a cobrança começou.
+    const separado = !!(rotulo && i.resultado_em);
+    eventos.push({
+      quando: instanteDoBanco(i.data_envio),
+      titulo: !rotulo || separado ? 'Mensagem aberta no WhatsApp' : `Cobrança registrada · resultado: ${rotulo}`,
+      detalhes: [...detalhesDaFotografia(i), texto],
+      fontes: [
+        i.telefone_destino
+          ? `${fonte}: data_envio, mensagem_enviada, telefone_destino, nome_destino, link_aberto, valor, data_vencimento, categoria, dias_atraso, regra_versao`
+          : `${fonte}: data_envio, mensagem_enviada, resultado`,
+      ],
+    });
+    if (separado) {
+      eventos.push({
+        quando: instanteDoBanco(i.resultado_em!),
+        titulo: `Resultado marcado: ${rotulo}`,
+        detalhes: [],
+        fontes: [`${fonte}: resultado, resultado_em`],
+      });
+    }
+  }
 
   naoSabe.push(
     'Se a mensagem foi enviada, editada ou mandada para outro contato: o Atlas abre o WhatsApp com o número e o texto, e o envio acontece fora dele.',
-    'Para qual número e com qual nome o WhatsApp foi aberto: o clique não guardava isso. O telefone do cadastro não muda por importação (é a chave do cliente), mas o nome pode mudar.',
   );
-  if (interacoes.some((i) => i.resultado)) {
-    naoSabe.push('Quando cada resultado foi marcado: a data mostrada é a de quando a cobrança começou, e o resultado é escrito por cima depois.');
+  const envios = interacoes.filter((i) => !(i.resultado && i.resultado_em && !i.telefone_destino));
+  if (envios.some((i) => !i.telefone_destino)) {
+    naoSabe.push(
+      'Nos envios anteriores a 15/12/2026, para qual número e com qual nome o WhatsApp foi aberto: o clique não guardava isso. O telefone do cadastro não muda por importação (é a chave do cliente), mas o nome pode mudar.',
+    );
+  }
+  if (interacoes.some((i) => i.resultado && !i.resultado_em)) {
+    naoSabe.push('Quando os resultados antigos foram marcados: a data mostrada é a de quando a cobrança começou, e o resultado foi escrito por cima depois.');
   }
 
   return eventos;
@@ -276,7 +436,7 @@ function calculoDeHoje(titulo: TituloParaLinhaDoTempo, diasAtraso: number): Linh
   } else {
     linhas.push('A vencer não tem pontuação: entra na lista pelo vencimento mais próximo.');
   }
-  linhas.push('Calculado agora, com a regra de hoje. O Atlas não guardava o cálculo do momento de cada envio.');
+  linhas.push(`Calculado agora, com a regra de hoje (versão ${REGRA_VERSAO}). O cálculo do momento de cada envio, quando guardado, está no próprio envio.`);
 
   return {
     linhas,
@@ -289,9 +449,14 @@ export function montarLinhaDoTempo(
   interacoes: InteracaoParaLinhaDoTempo[],
   lote: LoteParaLinhaDoTempo | null | 'indisponivel',
   diasAtraso: number,
+  /** A linha do arquivo, se ainda existe. null = não guardada (lote anterior à migration-05). */
+  linhaDoArquivo: LinhaDoArquivo | null | 'indisponivel' = null,
 ): LinhaDoTempo {
   const naoSabe: string[] = [];
-  const eventos = [...eventosDaOrigem(titulo, lote, naoSabe), ...eventosDasInteracoes(interacoes, naoSabe)];
+  const eventos = [
+    ...eventosDaOrigem(titulo, lote, linhaDoArquivo, naoSabe),
+    ...eventosDasInteracoes(interacoes, naoSabe),
+  ];
 
   if (titulo.status === 'pago' && titulo.resolvido_em) {
     eventos.push({

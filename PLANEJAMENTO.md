@@ -127,7 +127,7 @@ nem coluna.
 **Gravação sob conflito**: `src/lib/importacao.ts` — máquina de estados com I/O injetado
 (`Portas`), traduz SQLSTATE 23505 como duplicata e concilia contra o banco antes de reportar perda.
 
-**Testes**: 336 casos em 2026-12-15, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
+**Testes**: 352 casos em 2026-12-15, todos em `src/lib/` (eram ~143 quando esta seção foi escrita, em
 2026-08-12). Rotas, Server Actions e componentes seguem sem cobertura automatizada; a verificação
 deles é manual e, para interface, também visual num navegador real (ver CLAUDE.md §Comandos).
 
@@ -805,13 +805,23 @@ e aprovado no mesmo dia ("faça o que você recomenda").
   está gravado aparece como lacuna, não como suposição.
 - **[DECISÃO]** Etapa 2 — fotografar no momento: o envio guarda número, nome, link, valor,
   vencimento, categoria, dias e versão da regra; a linha do arquivo deixa de ser apagada e guarda
-  as células como vieram; o resultado vira linha nova. Não reabre o §12.7: guarda a **linha**, não
+  as quatro células mapeadas como vieram; a leitura do lote guarda a célula que provou cada
+  convenção. **Feita em 2026-12-15** (migration-05). Desvio do plano: o resultado **não** virou
+  linha nova; ganhou `resultado_em`. Motivo: o `update` só preenche um resultado nulo uma vez (a
+  marcação seguinte já cria linha nova), então nada era reescrito — faltava só a hora; e linha nova
+  por marcação mudaria "último contato" na fila. Não reabre o §12.7: guarda a **linha**, não
   o arquivo, e só depois da interpretação (não é staging de linha crua antes dela).
 - **[DECISÃO]** Retenção: a linha original fica enquanto o lote existir. Prazo de expurgo não foi
   definido; **[HIPÓTESE]** 5 anos (prescrição da cobrança de dívida líquida em instrumento
   particular, CC art. 206 §5º I) — confirmar com quem entende de LGPD antes de implementar expurgo.
-- **[DECISÃO]** "Limpar tudo" não deve apagar a trilha. Hoje apaga (as cascatas de `titulos`
-  levam `interacoes`); a correção é a Etapa 3 (somente inserção no banco), ainda não autorizada.
+- **[DECISÃO]** "Limpar tudo" não apaga a trilha. Etapa 3, **feita em 2026-12-15**
+  (migration-06): `interacoes` é somente inserção por gatilho (só aceita preencher um resultado
+  vazio e o `set null` de título apagado), `titulo_id` virou `on delete set null`, e lote fora de
+  `previa` e suas linhas não podem ser apagados. "Limpar tudo" e "Limpar pagos" deixaram de apagar
+  `interacoes`. **[FATO]** Medido num Postgres 16 local: remarcar, apagar ou editar interação é
+  recusado; limpar títulos e clientes deixa as interações com `titulo_id` nulo; desfazer e a
+  limpeza de prévias continuam funcionando. **Limite**: o dono do banco pode desligar o gatilho;
+  contra isso nada na aplicação protege. Hash encadeado ficou fora por isso.
 - **[FATO]** Em 2026-12-15 o usuário informou que é a única pessoa usando o sistema. "Quem fez"
   fica **[ABERTO]**: sem login individual agora; reabrir quando houver segunda pessoa.
 
