@@ -24,6 +24,11 @@ export interface Titulo {
   /** Preenchido só quando o título vira 'pago' — fonte da receita recuperada. */
   resolvido_em: string | null;
   criado_em: string;
+  /** Lote de importação de onde o título veio (migration-03). Nulo para o que
+   *  foi gravado antes do registro de lotes ou cujo lote foi apagado. */
+  importacao_id?: string | null;
+  /** Linha do arquivo (1 = cabeçalho) de onde o título veio. */
+  importacao_linha?: number | null;
   clientes?: Cliente;
 }
 

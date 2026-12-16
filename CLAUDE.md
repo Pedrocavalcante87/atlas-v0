@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 319 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 336 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 319 casos, todos em src/lib/
+npm run test    # vitest — 336 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 319 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 336 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
@@ -246,8 +246,9 @@ e o que fica, relatório da função lido sem inventar número), `sessao.ts` (as
 cookie forjado), `rate-limit.ts` (janela, reinício e expurgo de entradas velhas), `credenciais.ts`
 (normalização de e-mail e derivação do segredo de sessão), `resposta-http.ts` (como o navegador
 lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é JSON), `format.ts`
-(plural, datas sem fuso, `timestamp` do banco lido como UTC, rótulo de vencimento) e `contato.ts`
-(último contato por cliente, o rótulo "hoje às 10:32" e o de retorno à fila).
+(plural, datas sem fuso, `timestamp` do banco lido como UTC, rótulo de vencimento), `contato.ts`
+(último contato por cliente, o rótulo "hoje às 10:32" e o de retorno à fila) e `linha-do-tempo.ts`
+(de onde veio cada título: lote, mapeamento, leitura, envios, cálculo de hoje e o que o Atlas não registrou).
 
 **Validação visual existe**, fora da suíte: não há teste de componente, mas a interface pode ser
 exercitada num navegador real (Edge headless controlado por `puppeteer-core` instalado fora do
@@ -285,6 +286,7 @@ src/
 │   ├── csv-import.ts   # domínio puro: parsing, validação, planejamento do lote
 │   ├── format.ts       # exibição pura: moeda, plural, datas, `instanteDoBanco`, rótulo de vencimento
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
+│   ├── linha-do-tempo.ts # domínio puro: "de onde veio isto" de um título, com fontes e lacunas
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
 │   ├── lote-importacao.ts # domínio puro do lote: id, prazo da prévia, por que não dá para confirmar
 │   ├── mapeamento.ts   # domínio puro: qual coluna é qual, memória por cabeçalho, fusão por telefone
