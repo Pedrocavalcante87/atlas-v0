@@ -661,7 +661,9 @@ autenticação por credencial única da empresa (e-mail + senha) sem usuários i
   de prévia. Continua assim — não é um problema, é intencional.
 - Não há forma de editar um cliente ou título já importado (nome/telefone errado) pela aplicação —
   a única saída é apagar tudo em `/dados` ou alterar direto no banco. Não endereçado.
-- **"Limpar títulos pagos" destrói o histórico da receita recuperada.** A ação apaga as linhas
+- **"Limpar títulos pagos" destrói o histórico da receita recuperada.** (Desde a migration-06 o
+  histórico de **cobrança** fica — `interacoes` é somente inserção —, mas o `resolvido_em` sai com o
+  título.) A ação apaga as linhas
   pagas, e com elas o `resolvido_em` que sustenta a apuração dos últimos 30 dias — o valor
   simplesmente sai do número. Não é bug (a ação é declaradamente irreversível e a UI avisa), mas
   passou a ter um custo que antes não existia. Se a apuração virar algo que a empresa acompanha

@@ -112,9 +112,11 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Ordem obrigatória: filhos antes dos pais.
+    // Ordem obrigatória: filhos antes dos pais. `interacoes` NÃO entra: é a
+    // trilha de auditoria e o banco recusa apagá-la (migration-06); apagar o
+    // título só solta a interação dele (`on delete set null`). Decisão do
+    // usuário em 2026-12-15: "Limpar tudo" não apaga a trilha.
     const passos = [
-      ['interações', (s: AbortSignal) => supabase.from('interacoes').delete().not('id', 'is', null).abortSignal(s)],
       ['títulos', (s: AbortSignal) => supabase.from('titulos').delete().not('id', 'is', null).abortSignal(s)],
       ['clientes', (s: AbortSignal) => supabase.from('clientes').delete().not('id', 'is', null).abortSignal(s)],
     ] as const;
@@ -132,7 +134,10 @@ export async function DELETE(request: NextRequest) {
         );
       }
     }
-    return NextResponse.json({ success: true, mensagem: 'Todos os dados foram removidos.' });
+    return NextResponse.json({
+      success: true,
+      mensagem: 'Clientes e títulos removidos. O histórico de cobrança e as planilhas importadas ficaram guardados.',
+    });
   }
 
   if (modo === 'concluidos') {
@@ -147,8 +152,8 @@ export async function DELETE(request: NextRequest) {
       }, 'títulos pagos a remover');
 
       for (const lote of emLotes(ids.map((t) => t.id), LOTE_IDS_EM_FILTRO)) {
+        // Sem apagar `interacoes`: ver o modo 'tudo' acima.
         for (const [oQue, construir] of [
-          ['interações', (s: AbortSignal) => supabase.from('interacoes').delete().in('titulo_id', lote).abortSignal(s)],
           ['títulos', (s: AbortSignal) => supabase.from('titulos').delete().in('id', lote).abortSignal(s)],
         ] as const) {
           const r = await gravar<null>(construir, `exclusão de ${oQue} pagos`);
@@ -164,7 +169,7 @@ export async function DELETE(request: NextRequest) {
           }
         }
       }
-      return NextResponse.json({ success: true, mensagem: 'Títulos pagos removidos.' });
+      return NextResponse.json({ success: true, mensagem: 'Títulos pagos removidos. O histórico de cobrança deles ficou guardado.' });
     } catch (e) {
       if (e instanceof SupabaseIndisponivelError) {
         return NextResponse.json(

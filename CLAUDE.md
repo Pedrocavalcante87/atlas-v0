@@ -311,7 +311,8 @@ supabase/
 ├── migration-02-titulo-aberto-unico.sql  # índice único de título em aberto (banco existente)
 ├── migration-03-lote-de-importacao.sql   # lote de importação + origem do título (banco existente)
 ├── migration-04-desfazer-importacao.sql  # função desfazer_importacao + status 'desfeita' (banco existente)
-└── migration-05-trilha-de-auditoria.sql  # fotografia do envio, linha original, hora do resultado (banco existente)
+├── migration-05-trilha-de-auditoria.sql  # fotografia do envio, linha original, hora do resultado (banco existente)
+└── migration-06-trilha-imutavel.sql      # interacoes somente inserção, lote/linha confirmados não se apagam
 ```
 
 Não existe camada de repositório/DAO: quem precisa de dado monta a query com `lib/supabase.ts`
@@ -520,6 +521,12 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   envio acontece no WhatsApp de quem clica. Mudou categoria, score ou template? **Incremente
   `REGRA_VERSAO`** em `lib/prioridade.ts`. Lacuna na trilha aparece como lacuna, nunca como
   suposição.
+- **A trilha de auditoria é somente inserção** (desde 2026-12-15, migration-06). Nada na
+  aplicação apaga `interacoes`, nem lote confirmado e as linhas dele: o banco recusa. "Limpar
+  tudo" e "Limpar pagos" removem títulos e clientes e o histórico fica, com `titulo_id` nulo.
+  Precisa corrigir um registro? Não dá, por desenho — registre um novo. Expurgo por prazo (LGPD)
+  será uma migration própria, ato deliberado. Toda mutação nova em `interacoes` precisa caber nas
+  duas exceções do gatilho, ou falha.
 - **Status de título**: `aberto | pago | promessa | sem_resposta` (CHECK constraint no banco,
   `supabase/schema.sql`). Toda mudança de status gera/atualiza uma linha em `interacoes` e
   reescreve `data_promessa`/`silenciado_ate`/`resolvido_em` juntos (`actions/index.ts`), para não
@@ -574,6 +581,7 @@ Cada um está garantido por mecanismo, não por disciplina de quem escreve o có
 | Confirmar o mesmo lote duas vezes não grava duas vezes | Reserva do lote por `update` condicional de status, atômico no Postgres; quem perde recebe 409 |
 | Desfazer importação nunca apaga título pago nem com histórico | `desfazer_importacao` (migration-04): filtro `status = 'aberto' and not exists interacoes`, com os títulos travados antes de decidir |
 | Envio registrado sempre diz para qual número e com que cálculo o Atlas abriu o WhatsApp | `registrarEnvio` lê título e cliente do banco e grava a fotografia no mesmo insert; sem ela, lança (migration-05) |
+| A trilha de auditoria não se apaga pela aplicação | Gatilhos da migration-06: `interacoes` recusa DELETE e todo UPDATE que não seja preencher um resultado vazio ou o `set null` de título apagado; lote fora de `previa` e as linhas dele recusam DELETE. Quem tem acesso de dono ao banco ainda pode desligá-los |
 | Todo título importado sabe de onde veio | `titulos.importacao_id` + `importacao_linha`, gravados no insert; `on delete set null` — apagar um lote nunca apaga dinheiro |
 | Falha de infraestrutura nunca é apresentada como erro do dado do usuário | `ehFalhaDeInfraestrutura` + `resultado: 'indisponivel'` |
 | Nenhuma requisição fica pendurada indefinidamente | Prazos de 8s/15s em `supabase-io.ts` |
@@ -713,6 +721,11 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
      `desfazer_importacao` sem apagar as linhas do lote. Não apaga nada. **Rodar antes de usar a
      versão que a acompanha**: sem ela, registrar envio e analisar arquivo falham com a instrução
      de rodá-la (`faltaMigrationDaTrilha`).
+  6. `supabase/migration-06-trilha-imutavel.sql` — `interacoes.titulo_id` vira `on delete set
+     null` e gatilhos tornam `interacoes` somente inserção (só aceita preencher um resultado vazio
+     e o `set null`), e proíbem apagar lote fora de `previa` e as linhas dele. Não apaga nada.
+     **Rodar antes de usar a versão que a acompanha**: sem ela, "Limpar tudo" (que deixou de
+     apagar `interacoes`) levaria o histórico em cascata junto com os títulos.
 - RLS está habilitado em **todas** as tabelas **sem nenhuma política** (tabela nova nasce com
   `enable row level security` no mesmo arquivo que a cria — `importacao_linhas` tem nome e
   telefone) — isso bloqueia totalmente a chave

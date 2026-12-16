@@ -318,11 +318,11 @@ novo. A escolha de colunas daquela importação deixa de ser lembrada.
 
 | Ação | O que remove |
 |---|---|
-| Limpar títulos pagos | **Apenas** títulos já pagos, com o histórico de interações deles. Títulos aguardando follow-up (promessa ou sem resposta) são preservados — continuam sendo dívida em aberto. |
-| Limpar tudo | Remove absolutamente todos os dados (clientes, títulos, interações). O sistema volta ao estado inicial. |
+| Limpar títulos pagos | **Apenas** títulos já pagos. O histórico de cobrança deles fica guardado (trilha de auditoria). Títulos aguardando follow-up (promessa ou sem resposta) são preservados — continuam sendo dívida em aberto. |
+| Limpar tudo | Remove todos os clientes e títulos; as telas voltam ao estado inicial. O histórico de cobrança e as planilhas importadas **ficam no banco** como prova — o banco recusa apagá-los (migration-06). |
 
 > ⚠️ Ambas as ações são **irreversíveis**. Há uma etapa de confirmação antes de executar, que diz
-> exatamente o que vai sumir ("Remove 11 clientes, 11 títulos e 3 interações"). **Limpar tudo**
+> exatamente o que vai sumir ("Remove 11 clientes e 11 títulos. Ficam 3 registros de cobrança."). **Limpar tudo**
 > só libera o botão depois que você digita `EXCLUIR TUDO`.
 >
 > Atenção ao "Limpar títulos pagos": apagar um título pago também apaga o registro de que ele foi
@@ -451,7 +451,8 @@ importacao_linhas              (o que a prévia leu; ficam após confirmar e des
 
 interacoes
   id               UUID (PK)
-  titulo_id        UUID (FK → titulos, ON DELETE CASCADE)
+  titulo_id        UUID (FK → titulos, ON DELETE SET NULL — apagar o título não apaga o histórico)
+                   -- somente inserção (migration-06): só aceita marcar um resultado vazio
   mensagem_enviada TEXT
   data_envio       TIMESTAMP   (sem fuso, gravado em UTC)
   resultado        TEXT
@@ -519,6 +520,7 @@ supabase/migration-02-titulo-aberto-unico.sql
 supabase/migration-03-lote-de-importacao.sql
 supabase/migration-04-desfazer-importacao.sql
 supabase/migration-05-trilha-de-auditoria.sql
+supabase/migration-06-trilha-imutavel.sql
 ```
 
 A **04** cria a função `desfazer_importacao` e o status `desfeita`. Não apaga nada. Sem ela, o
@@ -528,6 +530,11 @@ A **05** acrescenta a trilha de auditoria: a fotografia de cada envio (número, 
 e versão da regra), a hora em que o resultado foi marcado e a linha original do arquivo, que deixa
 de ser apagada ao confirmar. Não apaga nada. **Rode antes de usar esta versão**: sem ela, registrar
 um envio e analisar um arquivo falham com a instrução de rodá-la.
+
+A **06** torna a trilha imutável: o histórico de cobrança passa a ser somente inserção, apagar um
+título não apaga mais o histórico dele, e linha e lote de importação confirmados não podem ser
+apagados. Não apaga nada. **Rode antes de usar esta versão**: sem ela, "Limpar tudo" apagaria o
+histórico em cascata junto com os títulos.
 
 A **03** cria o lote de importação: a prévia guarda o que leu e a confirmação lê de lá, e todo
 título importado passa a saber de que importação e de que linha veio. Não apaga nada. Sem ela, a
@@ -799,8 +806,8 @@ cada resultado registrado remove só o título certo.
 1. Acesse **"Dados"** e confira os números contra o que você importou.
 2. **"Limpar títulos pagos"** → a confirmação diz quantos títulos saem; só os pagos somem, e
    promessa e sem resposta permanecem.
-3. **"Limpar tudo"** → o botão só libera depois que você digita `EXCLUIR TUDO`; o sistema volta ao
-   estado inicial.
+3. **"Limpar tudo"** → o botão só libera depois que você digita `EXCLUIR TUDO`; as telas voltam
+   ao estado inicial, e a contagem de interações continua a mesma (a trilha fica no banco).
 
 ✅ **Passou se:** a limpeza parcial preserva o que ainda é dívida em aberto.
 
@@ -971,7 +978,8 @@ supabase/
 ├── migration-02-titulo-aberto-unico.sql  # Índice único de título em aberto
 ├── migration-03-lote-de-importacao.sql   # Lote de importação e origem de cada título
 ├── migration-04-desfazer-importacao.sql  # Desfazer uma importação (função no banco)
-└── migration-05-trilha-de-auditoria.sql  # Fotografia do envio e linha original (auditoria)
+├── migration-05-trilha-de-auditoria.sql  # Fotografia do envio e linha original (auditoria)
+└── migration-06-trilha-imutavel.sql      # Histórico de cobrança e lotes não se apagam
 
 teste.csv          # Planilha de exemplo — caso simples
 teste_varejo.csv   # Planilha de exemplo — caso realista (ERP, formatos misturados, linhas ruins)
