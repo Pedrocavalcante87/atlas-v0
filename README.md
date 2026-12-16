@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 352 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 358 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 352 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 358 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -107,14 +107,22 @@ O login tem limite de **10 tentativas por IP a cada 5 minutos**; passando disso,
 
 É a tela central do sistema. Ao abrir, ela já mostra **somente os títulos urgentes do dia**, sem precisar filtrar nada.
 
-**Cards de resumo no topo:**
+**Cabeçalho:** a data, o resumo do dia ("13 títulos de 10 clientes · R$ 22.666,55 na fila de
+hoje") e a hora em que o banco foi lido, com um link para ler de novo.
+
+**Cards de resumo no topo** — aparecem sempre, inclusive com a fila vazia (zero aqui é um zero
+lido do banco; leitura que falha mostra o aviso de erro, nunca cards zerados):
 
 | Card | O que mostra |
 |---|---|
-| **Vencidos** | Quantidade de títulos já em atraso |
-| **A vencer** | Títulos que vencem hoje ou nos próximos 3 dias |
-| **Em risco** | Soma em reais de todos os títulos vencidos |
+| **Vencidos** | Títulos da fila já em atraso, e a soma deles |
+| **Vencem hoje** | Títulos da fila que vencem hoje, e a soma |
+| **A vencer** | Títulos da fila que vencem nos próximos 3 dias, e a soma |
+| **Em aberto** | Soma de todos os títulos não pagos, na fila ou não (inclui promessa, sem resposta e o que vence depois de 3 dias) |
 | **Recuperado** | Quanto foi efetivamente pago nos últimos 30 dias |
+
+Os cards de contagem levam à seção correspondente da fila. As definições moram em
+`lib/resumo-do-dia.ts` (testadas).
 
 > O card **Recuperado** é a métrica que mais importa: é o dinheiro que voltou para o caixa. Se
 > aparecer "—", a apuração não pôde ser feita (normalmente falta rodar a migration do banco) —
@@ -123,6 +131,14 @@ O login tem limite de **10 tentativas por IP a cada 5 minutos**; passando disso,
 **A cor segue uma escala de urgência, a mesma em todas as telas:** vermelho = atraso longo (mais
 de 7 dias), âmbar = atraso leve (1 a 7 dias), neutro = ainda não venceu, verde = pago ou
 recuperado.
+
+**Fila vazia:** um bloco compacto em vez da tela inteira, em duas versões — "Nenhum título em
+aberto" (não há carteira: o botão é importar) ou "Nada para cobrar hoje" (há carteira, e o bloco
+diz quantos títulos seguem em aberto fora da fila).
+
+**Atividade recente**, abaixo da fila: as 3 últimas importações e os 5 últimos registros de
+cobrança (envio, promessa, sem resposta, pago). Cada lado é uma leitura própria; se falhar, o
+bloco diz que não carregou, e a fila continua funcionando.
 
 **Seções da fila:**
 
@@ -492,7 +508,7 @@ uma cobrança nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 352 casos em 16 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 358 casos em 17 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -619,7 +635,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 16 arquivos, 352 casos — deve passar em ~2s
+npm run test        # 17 arquivos, 358 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -629,7 +645,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  352 passed (352)
+      Tests  358 passed (358)
 ```
 
 ### 1. Testes automatizados
@@ -899,7 +915,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 352/352 |
+| 1 | Suíte automatizada verde | `npm run test` → 358/358 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
