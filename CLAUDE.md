@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 352 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 358 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 352 casos, todos em src/lib/
+npm run test    # vitest — 358 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 352 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 358 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
@@ -249,7 +249,8 @@ lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é J
 (plural, datas sem fuso, `timestamp` do banco lido como UTC, rótulo de vencimento), `contato.ts`
 (último contato por cliente, o rótulo "hoje às 10:32" e o de retorno à fila), `linha-do-tempo.ts`
 (de onde veio cada título: lote, mapeamento, leitura, linha original, envios, cálculo de hoje e o que o Atlas não registrou)
-e `fotografia.ts` (o que o clique em "Enviar" grava: destino, cálculo do momento, versão da regra).
+`fotografia.ts` (o que o clique em "Enviar" grava: destino, cálculo do momento, versão da regra)
+e `resumo-do-dia.ts` (os números do topo da lista do dia: vencidos, vencem hoje, a vencer, em aberto).
 
 **Validação visual existe**, fora da suíte: não há teste de componente, mas a interface pode ser
 exercitada num navegador real (Edge headless controlado por `puppeteer-core` instalado fora do
@@ -289,6 +290,7 @@ src/
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
 │   ├── linha-do-tempo.ts # domínio puro: "de onde veio isto" de um título, com fontes e lacunas
 │   ├── fotografia.ts   # domínio puro: o que o envio grava (destino, cálculo, REGRA_VERSAO) + link wa.me
+│   ├── resumo-do-dia.ts # domínio puro: os números do cabeçalho e dos cards da lista do dia
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
 │   ├── lote-importacao.ts # domínio puro do lote: id, prazo da prévia, por que não dá para confirmar
 │   ├── mapeamento.ts   # domínio puro: qual coluna é qual, memória por cabeçalho, fusão por telefone
