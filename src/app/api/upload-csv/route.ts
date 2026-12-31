@@ -331,9 +331,8 @@ export async function POST(request: NextRequest) {
       const encontrados = await lerPaginado<TituloExistente & { id: string }>((s, apos, limite) => {
         const base = supabase
           .from('titulos')
-          .select('id, cliente_id, valor, data_vencimento', { count: 'exact' })
-          .in('cliente_id', lote)
-          .eq('status', 'aberto');
+          .select('id, cliente_id, valor, data_vencimento, status', { count: 'exact' })
+          .in('cliente_id', lote);
         return (apos ? base.gt('id', apos) : base).order('id').limit(limite).abortSignal(s);
       }, 'títulos já existentes');
       titulosExistentes.push(...encontrados);
@@ -371,6 +370,10 @@ export async function POST(request: NextRequest) {
   const duplicatas = plano.duplicatas;
   const linhasDoPlano = new Set(plano.aInserir.map((t) => t.linha));
   const linhasParaImportar = linhasValidas.filter((l) => linhasDoPlano.has(l.linha));
+  // As iguais a um título pago também vão para o lote, senão a pessoa não teria
+  // como autorizá-las na confirmação. Ficam fora de todo total da prévia.
+  const linhasDasPagas = new Set(plano.jaPagas.map((l) => l.linha));
+  const linhasDoLote = linhasValidas.filter((l) => linhasDoPlano.has(l.linha) || linhasDasPagas.has(l.linha));
 
   // ---- Breakdown financeiro pra exibir na prévia ----
   // Mesmo corte de urgência usado na lista do dia (lib/prioridade.ts) — antes
@@ -405,7 +408,7 @@ export async function POST(request: NextRequest) {
 
   // PLANEJAMENTO.md §12.4: o telefone continua sendo a chave do cliente, mas
   // juntar nomes diferentes num cliente só deixa de ser silencioso.
-  const fusoes = fusoesPorTelefone(linhasParaImportar, nomeCadastradoPorTelefone);
+  const fusoes = fusoesPorTelefone(linhasDoLote, nomeCadastradoPorTelefone);
 
   const totalValor = breakdown.vencidos.valor + breakdown.preventivos.valor + breakdown.futuros.valor;
   const leituraDetectada = descreverLeitura(perfilValor, perfilData);
@@ -414,11 +417,11 @@ export async function POST(request: NextRequest) {
   // A "versão do mapeamento" do PLANEJAMENTO.md §9/#6: o que foi reconhecido e
   // como cada coluna foi lida, gravado junto das linhas que essa leitura gerou.
   let importacaoId: string | null = null;
-  if (linhasParaImportar.length > 0) {
+  if (linhasDoLote.length > 0) {
     // Trilha de auditoria (migration-05): a célula que provou cada leitura e,
     // por linha, as quatro células mapeadas como vieram. Só as mapeadas: o
     // resto da planilha (CPF, endereço…) não é necessário para provar nada.
-    const lote = await gravarLote(file.name, totalLinhas, linhasParaImportar, {
+    const lote = await gravarLote(file.name, totalLinhas, linhasDoLote, {
       colunas: mapping,
       assinatura,
       versao: VERSAO_DA_LEITURA,
@@ -438,6 +441,7 @@ export async function POST(request: NextRequest) {
     totalLinhas,
     count: linhasParaImportar.length,
     duplicatas,
+    jaPagas: plano.jaPagas,
     errors: importErrors,
     linhasIgnoradas,
     fora: lida.fora,
@@ -462,6 +466,7 @@ export async function POST(request: NextRequest) {
     message:
       `${linhasParaImportar.length} título(s) prontos pra importar` +
       (duplicatas > 0 ? ` · ${duplicatas} duplicata(s) ignorada(s)` : '') +
+      (plano.jaPagas.length > 0 ? ` · ${plano.jaPagas.length} já paga(s), à espera da sua decisão` : '') +
       (importErrors.length > 0 ? ` · ${importErrors.length} aviso(s)` : ''),
   });
 }

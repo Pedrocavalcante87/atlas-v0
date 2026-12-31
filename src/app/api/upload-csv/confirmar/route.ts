@@ -13,6 +13,7 @@ import {
 import { gravarLoteDeTitulos, type Portas } from '@/lib/importacao';
 import {
   idDoLote,
+  linhasAutorizadas,
   motivoLoteIndisponivel,
   paraLinhaRecebida,
   faltaMigrationDoLote,
@@ -64,6 +65,8 @@ interface Relatorio {
   resultado: Resultado;
   count: number;
   duplicatas: number;
+  /** Iguais a um título já pago e não autorizadas: ficaram de fora de propósito. */
+  jaPagas: number;
   naoGravadas: number;
   errors: string[];
   message: string;
@@ -81,6 +84,7 @@ function montarMensagem(r: Omit<Relatorio, 'message'>): string {
   return (
     `${r.count} título(s) importado(s)` +
     (r.duplicatas > 0 ? ` · ${r.duplicatas} duplicata(s) ignorada(s)` : '') +
+    (r.jaPagas > 0 ? ` · ${r.jaPagas} já paga(s), não importada(s)` : '') +
     // Um erro de banco interrompe a importação, então pode haver linhas que
     // nem chegaram a ser tentadas. Omitir esse número deixaria "3 importados ·
     // 1 erro" parecer um desfecho pequeno quando 400 linhas ficaram de fora.
@@ -137,16 +141,15 @@ async function inserirLote(importacaoId: string, lote: TituloParaInserir[]) {
   );
 }
 
-/** Títulos em aberto que já existem para estes clientes, lidos agora. */
-async function titulosAbertosDe(clienteIds: string[]): Promise<TituloExistente[]> {
+/** Títulos destes clientes, em qualquer status, lidos agora. */
+async function titulosDe(clienteIds: string[]): Promise<TituloExistente[]> {
   const achados: TituloExistente[] = [];
   for (const lote of emLotes(clienteIds, LOTE_IDS_EM_FILTRO)) {
     const pagina = await lerPaginado<TituloExistente & { id: string }>((sinal, apos, limite) => {
       const base = supabase
         .from('titulos')
-        .select('id, cliente_id, valor, data_vencimento', { count: 'exact' })
-        .in('cliente_id', lote)
-        .eq('status', 'aberto');
+        .select('id, cliente_id, valor, data_vencimento, status', { count: 'exact' })
+        .in('cliente_id', lote);
       return (apos ? base.gt('id', apos) : base).order('id').limit(limite).abortSignal(sinal);
     }, 'consulta de títulos já existentes');
     achados.push(...pagina);
@@ -163,7 +166,7 @@ async function titulosAbertosDe(clienteIds: string[]): Promise<TituloExistente[]
 function portasDoLote(importacaoId: string): Portas {
   return {
     inserir: (lote) => inserirLote(importacaoId, lote),
-    lerExistentes: titulosAbertosDe,
+    lerExistentes: titulosDe,
   };
 }
 
@@ -225,6 +228,14 @@ export async function POST(request: NextRequest) {
           ? 'Esta página está desatualizada. Recarregue e analise o arquivo de novo — nada foi gravado.'
           : 'Nenhuma importação indicada para confirmar.',
       },
+      { status: 400 },
+    );
+  }
+
+  const autorizadas = linhasAutorizadas(body);
+  if (!autorizadas) {
+    return NextResponse.json(
+      { error: 'A lista de cobranças novas veio em formato inválido. Nada foi gravado; analise o arquivo de novo.' },
       { status: 400 },
     );
   }
@@ -339,6 +350,7 @@ export async function POST(request: NextRequest) {
         resultado: r.indisponivel ? 'indisponivel' : 'parcial',
         count: 0,
         duplicatas: 0,
+        jaPagas: 0,
         naoGravadas: linhas.length,
         errors,
       });
@@ -347,7 +359,7 @@ export async function POST(request: NextRequest) {
     for (const c of r.data ?? []) clienteIdPorTelefone.set(c.telefone, c.id);
   }
 
-  // ---- Passo 2: títulos em aberto que já existem para esses clientes ----
+  // ---- Passo 2: títulos que esses clientes já têm, em qualquer status ----
   // Uma leitura por lote de ids, paginada. Se esta consulta falhar não dá para
   // decidir duplicata com segurança, e inserir "no escuro" criaria títulos
   // repetidos — dado financeiro duplicado. Por isso ela aborta a importação.
@@ -355,7 +367,7 @@ export async function POST(request: NextRequest) {
   let titulosExistentes: TituloExistente[];
 
   try {
-    titulosExistentes = await titulosAbertosDe(ids);
+    titulosExistentes = await titulosDe(ids);
   } catch {
     errors.push(
       'Não foi possível verificar quais títulos já existem. A importação foi interrompida ' +
@@ -366,13 +378,14 @@ export async function POST(request: NextRequest) {
       resultado: 'indisponivel',
       count: 0,
       duplicatas: 0,
+      jaPagas: 0,
       naoGravadas: linhas.length,
       errors,
     });
   }
 
   // ---- Passo 3: decidir em memória (inclui duplicata dentro do arquivo) ----
-  const plano = planejarImportacao(linhas, clienteIdPorTelefone, titulosExistentes);
+  const plano = planejarImportacao(linhas, clienteIdPorTelefone, titulosExistentes, autorizadas);
 
   for (const l of plano.semCliente) {
     errors.push(`Linha ${l.linha}: cliente não pôde ser identificado após a gravação.`);
@@ -424,6 +437,7 @@ export async function POST(request: NextRequest) {
     resultado: indisponivel ? 'indisponivel' : errors.length > 0 ? 'parcial' : 'completo',
     count,
     duplicatas,
+    jaPagas: plano.jaPagas.length,
     naoGravadas,
     errors,
   });

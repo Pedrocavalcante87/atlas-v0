@@ -65,6 +65,8 @@ interface PreviewResult {
   totalLinhas: number;
   count: number;
   duplicatas: number;
+  /** Iguais a um título já pago: só entram se a pessoa marcar que são cobrança nova. */
+  jaPagas: LinhaValida[];
   errors: string[];
   linhasIgnoradas: LinhaIgnorada[];
   /** Pagos, cancelados etc., pelo que a planilha dizia. */
@@ -131,6 +133,7 @@ interface ConfirmResult {
   resultado: 'completo' | 'parcial' | 'indisponivel';
   count: number;
   duplicatas: number;
+  jaPagas: number;
   naoGravadas: number;
   errors: string[];
   message: string;
@@ -301,7 +304,7 @@ export default function UploadPage() {
     setLoading(false);
   }
 
-  async function handleConfirmar() {
+  async function handleConfirmar(linhasAutorizadas: number[]) {
     if (!result) return;
     setConfirmando(true);
     setError('');
@@ -310,7 +313,7 @@ export default function UploadPage() {
     const leitura = await chamarApi<ConfirmResult>('/api/upload-csv/confirmar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ importacaoId: result.importacaoId }),
+      body: JSON.stringify({ importacaoId: result.importacaoId, linhasAutorizadas }),
     });
 
     // 503 com `resultado` é indisponibilidade da dependência, não CSV inválido:
@@ -528,11 +531,14 @@ function Previa({
   erro: string;
   sessaoExpirada: boolean;
   confirmando: boolean;
-  onConfirmar: () => void;
+  onConfirmar: (linhasAutorizadas: number[]) => void;
   onCancelar: () => void;
   onAlterarColunas: () => void;
 }) {
   const [todasIgnoradas, setTodasIgnoradas] = useState(false);
+  const [autorizadas, setAutorizadas] = useState<ReadonlySet<number>>(new Set());
+  const totalAGravar = result.count + autorizadas.size;
+  const valorAutorizado = result.jaPagas.reduce((soma, l) => (autorizadas.has(l.linha) ? soma + l.valor : soma), 0);
   const totalIgnoradas = result.linhasIgnoradas.length;
   const valorIgnorado = result.linhasIgnoradas.reduce((s, l) => s + (l.valor ?? 0), 0);
   const temProblemas = totalIgnoradas > 0 || result.duplicatas > 0;
@@ -626,6 +632,12 @@ function Previa({
             complemento={
               <>
                 total <span className="numero font-medium text-texto">{moeda(result.totalValor)}</span>
+                {valorAutorizado > 0 && (
+                  <>
+                    {' '}
+                    + <span className="numero font-medium text-texto">{moeda(valorAutorizado)}</span> marcados abaixo
+                  </>
+                )}
               </>
             }
           >
@@ -718,14 +730,23 @@ function Previa({
         </Painel>
       )}
 
+      {result.jaPagas.length > 0 && (
+        <PainelJaPagas
+          linhas={result.jaPagas}
+          autorizadas={autorizadas}
+          desabilitado={confirmando}
+          onMudar={setAutorizadas}
+        />
+      )}
+
       {temProblemas && (
         <Painel id="fora" titulo="Fora desta importação" complemento="corrija no arquivo original se quiser incluí-las">
           {result.duplicatas > 0 && (
             <div className="px-4 py-3 flex flex-wrap items-center gap-2 border-b border-borda last:border-0">
               <Badge tom="atencao">duplicata</Badge>
               <p className="text-corpo text-texto">
-                {plural(result.duplicatas, 'título já existe', 'títulos já existem')} no sistema com o mesmo cliente,
-                valor e vencimento.
+                {plural(result.duplicatas, 'título já existe', 'títulos já existem')} no sistema ou em outra linha
+                do arquivo, com o mesmo cliente, valor e vencimento. Quem está em promessa ou sem resposta continua como está.
               </p>
             </div>
           )}
@@ -759,13 +780,103 @@ function Previa({
         <Botao variante="secundario" tamanho="lg" disabled={confirmando} onClick={onCancelar}>
           Cancelar e trocar arquivo
         </Botao>
-        {result.count > 0 && (
-          <Botao variante="primario" tamanho="lg" carregando={confirmando} onClick={onConfirmar}>
-            {confirmando ? 'Importando…' : `Confirmar importação de ${plural(result.count, 'título', 'títulos')}`}
+        {totalAGravar > 0 && (
+          <Botao
+            variante="primario"
+            tamanho="lg"
+            carregando={confirmando}
+            onClick={() => onConfirmar([...autorizadas])}
+          >
+            {confirmando ? 'Importando…' : `Confirmar importação de ${plural(totalAGravar, 'título', 'títulos')}`}
           </Botao>
         )}
       </div>
     </div>
+  );
+}
+
+// Mesmo cliente, valor e vencimento de um título já marcado como pago. Quase
+// sempre é o sistema de origem sem a baixa, então o padrão é ficar de fora:
+// cobrar de novo quem já pagou é o erro mais caro. Mas pode ser cobrança nova,
+// e aí a pessoa marca, linha por linha, vendo o valor.
+const PAGAS_VISIVEIS = 10;
+
+function PainelJaPagas({
+  linhas,
+  autorizadas,
+  desabilitado,
+  onMudar,
+}: {
+  linhas: LinhaValida[];
+  autorizadas: ReadonlySet<number>;
+  desabilitado: boolean;
+  onMudar: (novas: ReadonlySet<number>) => void;
+}) {
+  const [todas, setTodas] = useState(false);
+  const visiveis = todas ? linhas : linhas.slice(0, PAGAS_VISIVEIS);
+  const valorMarcado = linhas.reduce((soma, l) => (autorizadas.has(l.linha) ? soma + l.valor : soma), 0);
+
+  function alternar(linha: number) {
+    const novas = new Set(autorizadas);
+    if (!novas.delete(linha)) novas.add(linha);
+    onMudar(novas);
+  }
+
+  return (
+    <Painel
+      id="ja-pagas"
+      titulo="Já pagos no Atlas"
+      complemento={
+        autorizadas.size > 0 ? (
+          <>
+            {plural(autorizadas.size, 'marcado', 'marcados')} ·{' '}
+            <span className="numero font-medium text-texto">{moeda(valorMarcado)}</span>
+          </>
+        ) : (
+          'ficam de fora'
+        )
+      }
+    >
+      <p className="px-4 py-3 text-corpo text-texto border-b border-borda">
+        {linhas.length === 1 ? 'Este título é igual a um' : 'Estes títulos são iguais a outros'} que você já marcou
+        como pago: mesmo cliente, valor e vencimento. Só marque se for uma cobrança nova.
+      </p>
+      <ul className="divide-y divide-borda">
+        {visiveis.map((l) => (
+          <li key={l.linha}>
+            <label className="flex items-start gap-3 px-4 py-2.5 cursor-pointer hover:bg-linha-hover">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 shrink-0 accent-marca-700"
+                checked={autorizadas.has(l.linha)}
+                disabled={desabilitado}
+                onChange={() => alternar(l.linha)}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-corpo text-texto break-words">{l.nome}</span>
+                <span className="block text-legenda text-texto-suave">
+                  Linha <span className="numero">{l.linha}</span> · vence em{' '}
+                  <span className="numero">{formatarData(l.dataVencimento)}</span>
+                </span>
+              </span>
+              <span className="text-right shrink-0">
+                <span className="block text-corpo text-texto numero">{moeda(l.valor)}</span>
+                <span className="block text-legenda text-texto-suave">
+                  {autorizadas.has(l.linha) ? 'cobrança nova' : 'fica de fora'}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {linhas.length > PAGAS_VISIVEIS && (
+        <div className="px-4 py-2.5 border-t border-borda">
+          <Botao variante="sutil" tamanho="sm" onClick={() => setTodas((v) => !v)}>
+            {todas ? 'Mostrar menos' : `Mostrar todos os ${linhas.length}`}
+          </Botao>
+        </div>
+      )}
+    </Painel>
   );
 }
 
@@ -982,6 +1093,13 @@ function RelatorioFinal({ result, onNovo }: { result: ConfirmResult; onNovo: () 
           nota="ficaram de fora"
         />
       </div>
+
+      {result.jaPagas > 0 && (
+        <p className="text-corpo text-texto-suave">
+          {plural(result.jaPagas, 'título ficou de fora', 'títulos ficaram de fora')} por já estar como pago no
+          Atlas.
+        </p>
+      )}
 
       {result.errors.length > 0 && (
         <Painel
