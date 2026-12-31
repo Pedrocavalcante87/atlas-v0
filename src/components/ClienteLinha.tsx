@@ -498,7 +498,9 @@ function FormularioPromessa({
   onCancelar: () => void;
 }) {
   // Só aparece depois de um clique, então calcular "hoje" aqui não arrisca
-  // divergência entre servidor e navegador na hidratação.
+  // divergência entre servidor e navegador na hidratação. É o dia no fuso da
+  // empresa, não no do computador, e continua certo com a página aberta de um
+  // dia para o outro.
   const hoje = dataLocalISO(new Date());
   // Data no passado faria o título voltar à fila na hora, como "promessa
   // vencida", e o registro diria que o cliente prometeu algo que já venceu.

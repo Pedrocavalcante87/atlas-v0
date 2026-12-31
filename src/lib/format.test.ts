@@ -57,8 +57,8 @@ describe('datas de calendário', () => {
 
   it('dataLocalISO usa o calendário local, não o UTC', () => {
     // 23h do dia 23 no fuso local continua sendo dia 23, em qualquer fuso.
-    expect(dataLocalISO(new Date(2026, 8, 23, 23, 30))).toBe('2026-09-23');
-    expect(dataLocalISO(new Date(2026, 0, 5, 0, 5))).toBe('2026-01-05');
+    expect(dataLocalISO(new Date('2026-09-23T23:30:00-03:00'))).toBe('2026-09-23');
+    expect(dataLocalISO(new Date('2026-01-05T00:05:00-03:00'))).toBe('2026-01-05');
   });
 });
 
@@ -80,7 +80,7 @@ describe('instanteDoBanco', () => {
 
 describe('formatarHora', () => {
   it('mostra hora e minuto locais com dois dígitos', () => {
-    expect(formatarHora(new Date(2026, 8, 23, 9, 5))).toBe('09:05');
+    expect(formatarHora(new Date('2026-09-23T09:05:00-03:00'))).toBe('09:05');
   });
 });
 

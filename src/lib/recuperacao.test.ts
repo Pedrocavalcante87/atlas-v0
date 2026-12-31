@@ -19,9 +19,7 @@ function diasAtras(dias: number): string {
 describe('inicioJanelaRecuperacao', () => {
   it('começa no início do dia, N dias atrás', () => {
     const inicio = inicioJanelaRecuperacao(30, AGORA);
-    expect(inicio.getHours()).toBe(0);
-    expect(inicio.getMinutes()).toBe(0);
-    expect(inicio.getSeconds()).toBe(0);
+    expect(inicio.toISOString()).toBe('2026-07-11T03:00:00.000Z'); // 00:00 em Brasília
   });
 
   it('usa 30 dias por padrão', () => {

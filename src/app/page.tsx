@@ -11,6 +11,7 @@ import CabecalhoPagina from '@/components/ui/CabecalhoPagina';
 import Aviso from '@/components/ui/Aviso';
 import { estiloBotao } from '@/components/ui/Botao';
 import { formatarMoeda, comMaiuscula, dataLocalISO, formatarHora, instanteDoBanco, plural } from '@/lib/format';
+import { fusoDaEmpresa } from '@/lib/fuso';
 import { resumirDia } from '@/lib/resumo-do-dia';
 import AtividadeRecente, {
   LIMITE_IMPORTACOES,
@@ -224,6 +225,7 @@ export default async function HomePage() {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
+      timeZone: fusoDaEmpresa(),
     }),
   );
   const hojeISO = dataLocalISO(agora);

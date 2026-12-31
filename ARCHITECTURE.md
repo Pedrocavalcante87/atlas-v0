@@ -45,6 +45,7 @@ um repositório; ela impede que cada ponto de chamada invente o próprio tratame
 | **Ingestão de CSV** | `src/app/api/upload-csv/route.ts`, `src/app/api/upload-csv/confirmar/route.ts`, `src/lib/csv-import.ts`, `src/app/upload/page.tsx` | Parse, normalização, validação (prévia e confirmação), dedup e gravação de títulos importados |
 | **Domínio de priorização** | `src/lib/prioridade.ts`, `src/lib/templates.ts`, `src/types/index.ts` | Cálculo de urgência/score, agrupamento por cliente, geração de mensagens |
 | **Formatação de exibição** | `src/lib/format.ts` | Moeda, plural, telefone, data de calendário sem passar por fuso, hora, rótulo de vencimento ("12 dias em atraso", "vence amanhã") e `instanteDoBanco` — que lê como UTC o `timestamp` sem fuso que o banco devolve (ver §10) |
+| **Calendário da empresa** | `src/lib/fuso.ts` | Que dia é hoje na empresa, dias entre duas datas, início do dia. Fonte única: ninguém mais usa `getDate`/`setHours` para decidir dia. Validado em `next.config.ts` |
 | **Último contato** | `src/lib/contato.ts` | Último contato por cliente a partir de `interacoes.data_envio`, o rótulo "hoje às 10:32" / "há 3 dias" e o rótulo de retorno à fila (`rotuloReentrada`). Apresentação, não regra de negócio: "hoje" usa o mesmo relógio de `calcularDiasAtraso`. O domínio chama de `promessa_vencida` também a promessa PARA HOJE; o rótulo a distingue ("promessa para hoje"), porque no próprio dia ela não foi quebrada |
 | **Linha do tempo do título (auditoria)** | `src/lib/linha-do-tempo.ts`, `src/components/LinhaDoTempo.tsx`, `src/app/clientes/[id]/page.tsx` | "De onde veio isto" em cada título do histórico do cliente: arquivo e linha (`importacoes` + `titulos.importacao_id`/`importacao_linha`), mapeamento de colunas e como valor/data foram lidos (`importacoes.leitura`), a linha do arquivo como veio (`importacao_linhas.original`, migration-05), cada interação com o texto montado e a fotografia do envio (número, nome, link, cálculo e versão da regra no momento — `lib/fotografia.ts`), a hora em que o resultado foi marcado (`resultado_em`), o pagamento (`resolvido_em`) e o cálculo de prioridade **de hoje**. Cada evento cita a tabela/coluna de onde saiu. O que não está gravado vai para "O que o Atlas não registrou" — nunca é preenchido com suposição. A leitura dos lotes falhar não derruba a página: o título diz que a origem não pôde ser lida agora. Ver PLANEJAMENTO.md, "Trilha de auditoria" |
 | **Leitura de resposta HTTP (navegador)** | `src/lib/resposta-http.ts` | `chamarApi` / `lerResposta`: o que as telas de login, importação e dados usam no lugar de `fetch` + `res.json()`. Classifica a resposta em ok, erro com corpo, sessão expirada (desvio para `/login`), sem conexão e corpo inválido. Nunca rejeita. A frase final é de quem chama |
@@ -618,12 +619,12 @@ deles.
 - **A memória de mapeamento é procurada por `leitura->>assinatura` sem índice.** `importacoes`
   tem uma linha por importação — dezenas por ano numa PME —, então varrer é barato. Se o volume
   crescer, um índice de expressão resolve.
-- **Horários e "hoje" seguem o relógio do servidor.** `calcularDiasAtraso`, o rótulo "Contatado
-  hoje às 10:32" e as horas do histórico usam o fuso local do processo Node. Correto enquanto o
-  servidor rodar no fuso da empresa (o caso do deploy de instância única de hoje); num servidor em
-  UTC, entre 21h e meia-noite de Brasília o sistema já estaria no dia seguinte, e as horas
-  sairiam três horas adiantadas. Não é regressão — é a premissa que o domínio sempre teve, agora
-  escrita. Resolver seria fixar o fuso da empresa em configuração, decisão que não foi tomada.
+- **"Hoje" e as horas seguem o fuso da empresa, não o do servidor** (desde 2026-12-31,
+  `lib/fuso.ts`, `NEXT_PUBLIC_APP_FUSO`, padrão `America/Sao_Paulo`). Antes valia o fuso do processo
+  Node: reproduzido com o processo em UTC às 22h de Brasília, um título que vencia no dia já
+  recebia a mensagem de atrasado. **Limitação**: o valor é embutido no build, então mudar o fuso
+  exige novo build; e é um só por instância. A faixa de ±5 anos de `dataEmFaixaRazoavel` continua
+  no relógio do processo — horas de diferença num limite de cinco anos não mudam decisão.
 - **`interacoes.data_envio` e `criado_em` são `timestamp` sem fuso**, preenchidos por `now()`
   num Postgres em UTC; `resolvido_em` é `timestamptz`. Medido em 2026-09-23: a interação gravada
   junto de um `resolvido_em` de `10:21:49+00:00` veio como `"2026-09-21T10:21:49.650311"`, sem

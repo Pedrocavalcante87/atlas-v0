@@ -8,15 +8,13 @@ import {
   calcularSilenciadoAte,
   DIAS_SILENCIO_SEM_RESPOSTA,
 } from './prioridade';
+import { hojeISO, somarDias } from './fuso';
 import type { Titulo, Cliente, TituloComPrioridade } from '@/types';
 
 // Datas relativas a hoje, no formato ISO (YYYY-MM-DD) — evita testes que
 // quebram sozinhos daqui a um mês por causa de data hardcoded.
 function isoOffset(dias: number): string {
-  const d = new Date();
-  d.setHours(12, 0, 0, 0);
-  d.setDate(d.getDate() + dias);
-  return d.toISOString().split('T')[0];
+  return somarDias(hojeISO(), dias);
 }
 
 describe('calcularDiasAtraso', () => {

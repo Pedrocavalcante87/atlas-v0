@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 358 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 377 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 358 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 377 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -388,7 +388,7 @@ O sistema usa três templates, um para cada categoria:
 
 | Categoria | Mensagem |
 |---|---|
-| Preventivo | *"Oi [nome]! Passando pra lembrar que seu pagamento de R$ [valor] vence em [X] dias. Qualquer dúvida, só chamar!"* |
+| Preventivo | *"Oi [nome]! Passando pra lembrar que seu pagamento de R$ [valor] vence [hoje, amanhã ou em X dias]. Qualquer dúvida, só chamar!"* |
 | Atraso leve | *"Oi [nome], tudo bem? Notei que o pagamento de R$ [valor], que venceu dia [data], ainda tá em aberto. Consegue regularizar ou prefere combinar uma nova data?"* |
 | Atraso longo | *"Oi [nome], o pagamento de R$ [valor] está em atraso há [X] dias. Preciso resolver isso com você — pode me passar uma data certa pra pagamento?"* |
 
@@ -508,7 +508,7 @@ uma cobrança nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 358 casos em 17 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 377 casos em 18 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -575,7 +575,7 @@ Copie o arquivo de exemplo e preencha com os dados do seu projeto Supabase:
 cp .env.local.example .env.local
 ```
 
-São quatro variáveis, todas obrigatórias:
+São quatro variáveis obrigatórias e uma opcional:
 
 ```env
 # Supabase → Settings > API > Project URL
@@ -592,6 +592,10 @@ SUPABASE_SERVICE_ROLE_KEY=
 # partes. Trocar qualquer uma encerra as sessões abertas.
 APP_EMAIL=
 APP_PASSWORD=
+
+# OPCIONAL — fuso da empresa (nome IANA). Vazio = America/Sao_Paulo.
+# Embutido no build: mudou, refaça o build.
+NEXT_PUBLIC_APP_FUSO=
 ```
 
 > A chave anônima (`NEXT_PUBLIC_SUPABASE_ANON_KEY`) **não é mais necessária** — nenhum código a
@@ -635,7 +639,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 17 arquivos, 358 casos — deve passar em ~2s
+npm run test        # 18 arquivos, 377 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -645,7 +649,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  358 passed (358)
+      Tests  377 passed (377)
 ```
 
 ### 1. Testes automatizados
@@ -668,6 +672,7 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 | `src/lib/desfazer-importacao.test.ts` | 13 | Desfazer importação: o que sai (só aberto sem histórico) e o que fica (pago, com cobrança registrada), com o valor; quais estados podem ser desfeitos; relatório da função do banco lido sem inventar número; banco sem a migration-04 |
 | `src/lib/lote-importacao.test.ts` | 11 | Lote de importação: id válido, prazo da prévia, por que um lote não pode ser confirmado (já confirmado, em andamento, expirado) e reconhecer banco sem a migration-03 |
 | `src/lib/importacao.test.ts` | 14 | Gravação do lote: caminho normal, conflito de unicidade (duas importações simultâneas) e falhas que não são conflito |
+| `src/lib/fuso.test.ts` | 19 | Que dia é hoje na empresa com o servidor em UTC, Brasília ou Tóquio, perto da meia-noite; "vence hoje" e "vence amanhã" na mensagem; fuso inválido recusado |
 | `src/lib/contato.test.ts` | 13 | Último contato por cliente, o rótulo "hoje às 10:32" / "há 3 dias" e o de retorno à fila (promessa para hoje não é "vencida") |
 | `src/lib/recuperacao.test.ts` | 10 | Janela de 30 dias e soma da receita recuperada |
 | `src/lib/credenciais.test.ts` | 9 | Normalização de e-mail e derivação do segredo de sessão a partir das duas partes |
@@ -915,7 +920,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 358/358 |
+| 1 | Suíte automatizada verde | `npm run test` → 377/377 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -1026,6 +1031,7 @@ está nos comentários de cabeçalho desses arquivos e em [ARCHITECTURE.md](ARCH
 | **Resposta de rota lida por uma função só, no navegador** | Sem sessão, o proxy devolve a chamada de API para o login, e o navegador recebe **200 com o HTML do login**. Lido como sucesso, isso mostrava os botões de exclusão sem números; lido como JSON, travava o botão de análise para sempre. | `lib/resposta-http.ts` |
 | **"Pago" pede confirmação com o valor, em vez de oferecer desfazer** | É o único resultado sem volta. Desfazer seria edição de título, fora de escopo, e mexeria em `resolvido_em`, que sustenta a métrica de recuperado. | `components/ClienteLinha.tsx` |
 | **O último contato vem do banco, não do estado da tela** | O título continua na fila depois do envio; a única pista de envio era a cor do ícone, que sumia ao recarregar — e a mesma pessoa podia ser cobrada duas vezes no dia. | `lib/contato.ts`, `app/page.tsx` |
+| **"Hoje" é o dia na empresa, não no servidor** | Num servidor em UTC, a partir das 21h de Brasília quem vencia no dia já era cobrado como atrasado. | `lib/fuso.ts` |
 | **Hora vinda do banco é lida como UTC** | As colunas `TIMESTAMP` não guardam fuso, e ler como hora local adiantava o histórico em três horas. | `lib/format.ts` |
 
 ---
@@ -1046,9 +1052,8 @@ está nos comentários de cabeçalho desses arquivos e em [ARCHITECTURE.md](ARCH
 - Não é possível editar um cliente ou título já importado pela interface (nome ou telefone errado).
   A saída é corrigir na origem e reimportar, ou alterar direto no banco. Pelo mesmo motivo, um
   resultado registrado não se desfaz pela tela — por isso "Pago" pede confirmação antes de gravar.
-- Datas e horas seguem o **relógio do servidor**: o "hoje" da fila, os dias de atraso e as horas
-  exibidas. Correto enquanto o servidor rodar no fuso da empresa; num servidor em UTC, entre 21h e
-  meia-noite de Brasília o sistema já estaria no dia seguinte.
+- O fuso é um só por instância (`NEXT_PUBLIC_APP_FUSO`, padrão Brasília) e entra no build: mudar
+  exige novo build.
 - Não há tema escuro. Os tokens de cor já estão organizados para recebê-lo.
 - Data ambígua entre DD/MM e MM/DD (`03/04/2026`) entra como DD/MM quando **nenhuma** data da
   coluna prova a ordem. A prévia mostra que a leitura foi por padrão, mas não pede confirmação

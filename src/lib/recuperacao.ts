@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { dataLocalISO, inicioDoDia, somarDias } from './fuso';
 import { lerPaginado, SupabaseIndisponivelError } from './supabase-io';
 
 // ---------------------------------------------------------------------------
@@ -28,10 +29,7 @@ export function inicioJanelaRecuperacao(
   dias: number = JANELA_RECUPERACAO_DIAS,
   agora: Date = new Date(),
 ): Date {
-  const inicio = new Date(agora);
-  inicio.setDate(inicio.getDate() - dias);
-  inicio.setHours(0, 0, 0, 0);
-  return inicio;
+  return inicioDoDia(somarDias(dataLocalISO(agora), -dias));
 }
 
 /**
