@@ -1,3 +1,5 @@
+import { dataLocalISO, fusoDaEmpresa } from './fuso';
+
 // Formatação compartilhada de exibição. Antes reimplementada de forma
 // idêntica em 6 arquivos (page.tsx, dados/page.tsx, clientes/[id]/page.tsx,
 // ClienteLinha.tsx, upload/page.tsx) — ver ARCHITECTURE.md §6.
@@ -37,13 +39,8 @@ export function formatarDataCurta(iso: string): string {
   return `${dia}/${mes}`;
 }
 
-/** YYYY-MM-DD do dia local — para `min` de campo de data e comparação de dia. */
-export function dataLocalISO(data: Date): string {
-  const ano = data.getFullYear();
-  const mes = String(data.getMonth() + 1).padStart(2, '0');
-  const dia = String(data.getDate()).padStart(2, '0');
-  return `${ano}-${mes}-${dia}`;
-}
+// YYYY-MM-DD de um instante no calendário da empresa — mora em lib/fuso.ts.
+export { dataLocalISO };
 
 /**
  * Instante vindo do banco, lido como UTC quando não traz fuso.
@@ -60,9 +57,9 @@ export function instanteDoBanco(valor: string): Date {
   return new Date(temFuso ? valor : `${valor.trim().replace(' ', 'T')}Z`);
 }
 
-/** "10:32" no fuso local de quem renderiza. */
+/** "10:32" no fuso da empresa (lib/fuso.ts). */
 export function formatarHora(instante: Date): string {
-  return instante.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return instante.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: fusoDaEmpresa() });
 }
 
 /** Primeira letra maiúscula, o resto intocado. `capitalize` do CSS fazia "23 De Setembro". */

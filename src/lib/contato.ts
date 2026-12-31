@@ -1,4 +1,5 @@
 import type { MotivoReentrada } from '@/types';
+import { diasEntre } from './fuso';
 import { dataLocalISO, formatarData, formatarDataCurta, formatarHora, instanteDoBanco, plural } from './format';
 
 // ---------------------------------------------------------------------------
@@ -11,8 +12,8 @@ import { dataLocalISO, formatarData, formatarDataCurta, formatarHora, instanteDo
 // recarregar a página para ela sumir. A prova de envio existe no banco
 // (`interacoes.data_envio`, gravada por `registrarEnvio`), e é ela que vale.
 //
-// "Hoje" é o dia do relógio de quem renderiza — o servidor —, a mesma
-// convenção de `lib/prioridade.ts::calcularDiasAtraso`. As duas contas
+// "Hoje" é o dia no fuso da empresa (lib/fuso.ts), a mesma convenção de
+// `lib/prioridade.ts::calcularDiasAtraso`. As duas contas
 // precisam concordar sobre que dia é hoje.
 // ---------------------------------------------------------------------------
 
@@ -45,13 +46,9 @@ export function foiHoje(instante: Date, agora: Date): boolean {
   return dataLocalISO(instante) === dataLocalISO(agora);
 }
 
-/** Dias de calendário entre o contato e hoje. Meio-dia: imune a horário de verão. */
+/** Dias de calendário entre o contato e hoje. */
 function diasDesde(instante: Date, agora: Date): number {
-  const a = new Date(instante);
-  a.setHours(12, 0, 0, 0);
-  const b = new Date(agora);
-  b.setHours(12, 0, 0, 0);
-  return Math.round((b.getTime() - a.getTime()) / 86_400_000);
+  return diasEntre(dataLocalISO(instante), dataLocalISO(agora));
 }
 
 /** "hoje às 10:32", "ontem às 16:05", "há 3 dias", "em 02/09". */
@@ -62,7 +59,7 @@ export function rotuloContato(instante: Date, agora: Date): string {
   if (dias === 1) return `ontem às ${formatarHora(instante)}`;
   if (dias < 7) return `há ${plural(dias, 'dia', 'dias')}`;
   const dia = dataLocalISO(instante);
-  return instante.getFullYear() === agora.getFullYear()
+  return dia.slice(0, 4) === dataLocalISO(agora).slice(0, 4)
     ? `em ${formatarDataCurta(dia)}`
     : `em ${formatarData(dia)}`;
 }
@@ -76,7 +73,7 @@ export function rotuloContato(instante: Date, agora: Date): string {
  * quebrada — ela só voltou para ser conferida. Chamá-la de "vencida" no próprio
  * dia acusaria o cliente de algo que ainda não aconteceu.
  *
- * `hoje` é YYYY-MM-DD do servidor, recebido pronto (ver ClienteLinha).
+ * `hoje` é YYYY-MM-DD no fuso da empresa, recebido pronto (ver ClienteLinha).
  */
 export function rotuloReentrada(
   titulo: { motivoReentrada: MotivoReentrada | null; data_promessa: string | null },

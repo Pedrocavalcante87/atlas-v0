@@ -36,7 +36,7 @@ interface Props {
   rotuloPrazo: string;
   grupos: ClienteAgrupado[];
   contatos: Record<string, ContatoDoCliente>;
-  /** YYYY-MM-DD no relógio do servidor (ver ClienteLinha). */
+  /** YYYY-MM-DD no fuso da empresa, calculado no servidor (ver ClienteLinha). */
   hoje: string;
 }
 

@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 358 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 377 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 358 casos, todos em src/lib/
+npm run test    # vitest — 377 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 358 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 377 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
@@ -246,7 +246,7 @@ e o que fica, relatório da função lido sem inventar número), `sessao.ts` (as
 cookie forjado), `rate-limit.ts` (janela, reinício e expurgo de entradas velhas), `credenciais.ts`
 (normalização de e-mail e derivação do segredo de sessão), `resposta-http.ts` (como o navegador
 lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é JSON), `format.ts`
-(plural, datas sem fuso, `timestamp` do banco lido como UTC, rótulo de vencimento), `contato.ts`
+(plural, datas sem fuso, `timestamp` do banco lido como UTC, rótulo de vencimento), `fuso.ts` (hoje na empresa com o servidor em outro fuso, início do dia, mensagem "vence hoje"), `contato.ts`
 (último contato por cliente, o rótulo "hoje às 10:32" e o de retorno à fila), `linha-do-tempo.ts`
 (de onde veio cada título: lote, mapeamento, leitura, linha original, envios, cálculo de hoje e o que o Atlas não registrou)
 `fotografia.ts` (o que o clique em "Enviar" grava: destino, cálculo do momento, versão da regra)
@@ -287,6 +287,7 @@ src/
 │   ├── templates.ts    # domínio puro: texto das mensagens
 │   ├── csv-import.ts   # domínio puro: parsing, validação, planejamento do lote
 │   ├── format.ts       # exibição pura: moeda, plural, datas, `instanteDoBanco`, rótulo de vencimento
+│   ├── fuso.ts         # domínio puro: que dia é hoje na empresa (NEXT_PUBLIC_APP_FUSO), conta de dias
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
 │   ├── linha-do-tempo.ts # domínio puro: "de onde veio isto" de um título, com fontes e lacunas
 │   ├── fotografia.ts   # domínio puro: o que o envio grava (destino, cálculo, REGRA_VERSAO) + link wa.me
@@ -399,7 +400,9 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   linha inteira some — e qualquer mensagem desenhada nela some junto.
 - **Rótulo que depende do relógio ("hoje", "há 3 dias") é calculado no servidor** e entregue
   pronto ao componente. Calculado no navegador, servidor e navegador podem discordar sobre o fuso
-  e a hidratação quebra. "Hoje" é o relógio do servidor, o mesmo de `calcularDiasAtraso`.
+  e a hidratação quebra. "Hoje" é o dia no fuso da empresa
+  (`lib/fuso.ts`), o mesmo de `calcularDiasAtraso` — nunca `getDate()`/`setHours()`, que usam o fuso
+  do processo.
 - **Hora de coluna `timestamp` passa por `instanteDoBanco`** (`lib/format.ts`). `data_envio` e
   `criado_em` não têm fuso e vêm sem `Z`; `new Date()` direto as lê como hora local e adianta três
   horas (medido, ver §Descobertas empíricas).
@@ -674,6 +677,7 @@ de agir — mas meça.
 | `postgrest-js` repete só GET/HEAD/OPTIONS, 3× com backoff 1s/2s/4s | Leitura ganha teto de tempo; escrita não ganha retry |
 | Sem sessão, o proxy redireciona **também as rotas de API** para `/login` (307), e o `fetch` do navegador segue: `GET /api/dados` termina em **200 com HTML**; `POST /api/upload-csv` termina em **404 "Server action not found."** em texto | Chamada de API no navegador passa por `lib/resposta-http.ts`, que olha o desvio para o login **antes** do status |
 | `interacoes.data_envio` é `timestamp` **sem fuso**, gravado em UTC; o PostgREST devolve `"2026-09-21T10:21:49.650311"`, sem `Z`, e `new Date()` lê como hora **local**. Medido contra um `resolvido_em` (timestamptz) gravado no mesmo instante: `10:21:49+00:00` | Exibição passa por `instanteDoBanco`; o histórico mostrava as horas três horas adiantadas |
+| O "hoje" pelo relógio do processo erra o dia num servidor em UTC: às 22h de Brasília, título que vence hoje saiu com a mensagem "que venceu dia 10/01" e 7 dias viraram `atraso_longo` (simulado com relógio fixo em 2026-12-31). A Vercel reserva `TZ`, então não dá para ajustar lá | Calendário fixado em `lib/fuso.ts`; os testes variam o fuso do PROCESSO, porque em Brasília o defeito não aparece |
 | `revalidatePath` dentro de Server Action atualiza a tela **na hora** (doc do Next 16, confirmado no navegador): o título registrado sai da fila, e a linha do cliente some se era o único | Confirmação de registro mora em `components/Avisos.tsx`, no layout, fora da fila |
 
 ## Fora de escopo por decisão (não implementar sem pedido explícito)

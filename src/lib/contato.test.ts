@@ -3,7 +3,7 @@ import { ultimoContatoPorCliente, foiHoje, rotuloContato, rotuloReentrada } from
 
 // Datas montadas no fuso LOCAL: o rótulo usa o relógio de quem renderiza, e
 // assim o teste passa em qualquer fuso em que a suíte rodar.
-const AGORA = new Date(2026, 8, 23, 15, 0); // 23/09/2026 15:00 local
+const AGORA = new Date('2026-09-23T15:00:00-03:00'); // 23/09/2026 15:00 local
 
 describe('ultimoContatoPorCliente', () => {
   it('fica com o contato mais recente entre todos os títulos do cliente', () => {
@@ -35,33 +35,33 @@ describe('ultimoContatoPorCliente', () => {
 
 describe('foiHoje', () => {
   it('compara o dia de calendário local', () => {
-    expect(foiHoje(new Date(2026, 8, 23, 0, 1), AGORA)).toBe(true);
-    expect(foiHoje(new Date(2026, 8, 22, 23, 59), AGORA)).toBe(false);
+    expect(foiHoje(new Date('2026-09-23T00:01:00-03:00'), AGORA)).toBe(true);
+    expect(foiHoje(new Date('2026-09-22T23:59:00-03:00'), AGORA)).toBe(false);
   });
 });
 
 describe('rotuloContato', () => {
   it('hoje e ontem trazem a hora', () => {
-    expect(rotuloContato(new Date(2026, 8, 23, 10, 32), AGORA)).toBe('hoje às 10:32');
-    expect(rotuloContato(new Date(2026, 8, 22, 16, 5), AGORA)).toBe('ontem às 16:05');
+    expect(rotuloContato(new Date('2026-09-23T10:32:00-03:00'), AGORA)).toBe('hoje às 10:32');
+    expect(rotuloContato(new Date('2026-09-22T16:05:00-03:00'), AGORA)).toBe('ontem às 16:05');
   });
 
   it('na mesma semana conta os dias', () => {
-    expect(rotuloContato(new Date(2026, 8, 20, 9, 0), AGORA)).toBe('há 3 dias');
-    expect(rotuloContato(new Date(2026, 8, 17, 9, 0), AGORA)).toBe('há 6 dias');
+    expect(rotuloContato(new Date('2026-09-20T09:00:00-03:00'), AGORA)).toBe('há 3 dias');
+    expect(rotuloContato(new Date('2026-09-17T09:00:00-03:00'), AGORA)).toBe('há 6 dias');
   });
 
   it('depois disso mostra a data, com ano só se for outro', () => {
-    expect(rotuloContato(new Date(2026, 8, 2, 9, 0), AGORA)).toBe('em 02/09');
-    expect(rotuloContato(new Date(2025, 11, 30, 9, 0), AGORA)).toBe('em 30/12/2025');
+    expect(rotuloContato(new Date('2026-09-02T09:00:00-03:00'), AGORA)).toBe('em 02/09');
+    expect(rotuloContato(new Date('2025-12-30T09:00:00-03:00'), AGORA)).toBe('em 30/12/2025');
   });
 
   it('instante no futuro (relógios desencontrados) conta como hoje', () => {
-    expect(rotuloContato(new Date(2026, 8, 23, 15, 5), AGORA)).toBe('hoje às 15:05');
+    expect(rotuloContato(new Date('2026-09-23T15:05:00-03:00'), AGORA)).toBe('hoje às 15:05');
   });
 
   it('a virada do dia vale mais que as horas: 23h de ontem é "ontem"', () => {
-    expect(rotuloContato(new Date(2026, 8, 22, 23, 50), new Date(2026, 8, 23, 0, 10))).toBe('ontem às 23:50');
+    expect(rotuloContato(new Date('2026-09-22T23:50:00-03:00'), new Date('2026-09-23T00:10:00-03:00'))).toBe('ontem às 23:50');
   });
 });
 

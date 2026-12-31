@@ -1,8 +1,9 @@
 import { Categoria } from '@/types';
+import { diasEntre, hojeISO } from './fuso';
 
 const TEMPLATES: Record<Categoria, string> = {
   preventivo:
-    'Oi {nome}! Passando pra lembrar que seu pagamento de R$ {valor} vence em {dias} dias. Qualquer dúvida, só chamar!',
+    'Oi {nome}! Passando pra lembrar que seu pagamento de R$ {valor} {quando}. Qualquer dúvida, só chamar!',
   atraso_leve:
     'Oi {nome}, tudo bem? Notei que o pagamento de R$ {valor}, que venceu dia {data}, ainda tá em aberto. Consegue regularizar ou prefere combinar uma nova data?',
   atraso_longo:
@@ -21,6 +22,13 @@ function formatarData(dataISO: string): string {
   return `${day}/${month}/${year}`;
 }
 
+/** "vence hoje", "vence amanhã", "vence em 3 dias" — o texto já saiu como "em 0 dias". */
+function quandoVence(dias: number): string {
+  if (dias === 0) return 'vence hoje';
+  if (dias === 1) return 'vence amanhã';
+  return `vence em ${dias} dias`;
+}
+
 export function gerarMensagem(
   nomeCompleto: string,
   valor: number,
@@ -33,6 +41,7 @@ export function gerarMensagem(
     .replace('{nome}', primeiroNome)
     .replace('{valor}', formatarValor(valor))
     .replace('{data}', formatarData(dataVencimento))
+    .replace('{quando}', quandoVence(dias))
     .replace('{dias}', String(dias));
 }
 
@@ -52,11 +61,7 @@ export function gerarMensagemConsolidada(
 
   if (titulos.length === 1) {
     const t = titulos[0];
-    const venc = new Date(`${t.data_vencimento}T12:00:00`);
-    venc.setHours(0, 0, 0, 0);
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0);
-    const dias = Math.round((hoje.getTime() - venc.getTime()) / (1000 * 60 * 60 * 24));
+    const dias = diasEntre(t.data_vencimento, hojeISO());
     return gerarMensagem(nomeCompleto, t.valor, t.data_vencimento, t.categoria, Math.abs(dias));
   }
 

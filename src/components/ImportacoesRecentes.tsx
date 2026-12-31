@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
-import { formatarMoeda, formatarHora, instanteDoBanco, plural } from '@/lib/format';
+import { dataLocalISO, formatarData, formatarMoeda, formatarHora, instanteDoBanco, plural } from '@/lib/format';
 import { chamarApi, mensagemDeFalha, type FalhaDeResposta } from '@/lib/resposta-http';
 import type { StatusDoLote } from '@/lib/lote-importacao';
 import type { PlanoDoDesfazer, RelatorioDoDesfazer, Soma } from '@/lib/desfazer-importacao';
@@ -45,7 +45,7 @@ const ESTADO: Partial<Record<StatusDoLote, { tom: TomBadge; rotulo: string }>> =
 
 function quando(iso: string): string {
   const d = instanteDoBanco(iso);
-  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })} às ${formatarHora(d)}`;
+  return `${formatarData(dataLocalISO(d))} às ${formatarHora(d)}`;
 }
 
 /** "38 títulos (R$ 41.250,90)", com o dinheiro na fonte de número (CLAUDE.md: `.numero`). */

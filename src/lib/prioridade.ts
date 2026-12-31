@@ -7,6 +7,7 @@ import {
   MotivoReentrada,
 } from '@/types';
 import { gerarMensagem, gerarMensagemConsolidada } from './templates';
+import { diasEntre, hojeISO, somarDias } from './fuso';
 
 /** Quantos dias um título marcado "sem resposta" fica fora da fila antes de
  *  voltar. Constante única do domínio: mudar aqui muda o comportamento em todo
@@ -19,20 +20,19 @@ export const DIAS_SILENCIO_SEM_RESPOSTA = 3;
  *  Gravada em cada envio (`interacoes.regra_versao`, migration-05) para que a
  *  trilha de auditoria diga com qual regra uma cobrança foi montada.
  *  **Incremente ao mudar qualquer uma das três** — sem isso, um envio antigo
- *  passa a ser explicado pela regra nova. */
-export const REGRA_VERSAO = 1;
+ *  passa a ser explicado pela regra nova.
+ *
+ *  1 → até 2026-12-31.
+ *  2 → "vence hoje"/"vence amanhã" no lugar de "em 0 dias"/"em 1 dias", e
+ *      "hoje" no fuso da empresa em vez do relógio do servidor (lib/fuso.ts). */
+export const REGRA_VERSAO = 2;
 
 /** Retorna quantos dias se passaram desde o vencimento.
  *  Positivo = já vencido. Negativo = ainda vai vencer.
+ *  "Hoje" é o dia na empresa, não no servidor (lib/fuso.ts).
  */
 export function calcularDiasAtraso(dataVencimentoISO: string): number {
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-  // T12:00:00 evita deslocamentos de fuso horário no parse da data
-  const vencimento = new Date(`${dataVencimentoISO}T12:00:00`);
-  vencimento.setHours(0, 0, 0, 0);
-  const diffMs = hoje.getTime() - vencimento.getTime();
-  return Math.round(diffMs / (1000 * 60 * 60 * 24));
+  return diasEntre(dataVencimentoISO, hojeISO());
 }
 
 export function categorizarTitulo(diasAtraso: number): Categoria | null {
@@ -42,23 +42,11 @@ export function categorizarTitulo(diasAtraso: number): Categoria | null {
   return null; // vence em mais de 3 dias — não urgente, não exibir
 }
 
-/** Data (YYYY-MM-DD) no fuso local. Não usar toISOString() para isso: ele
- *  converte para UTC e, à noite no Brasil, devolve o dia seguinte. */
-function paraDataLocalISO(data: Date): string {
-  const ano = data.getFullYear();
-  const mes = String(data.getMonth() + 1).padStart(2, '0');
-  const dia = String(data.getDate()).padStart(2, '0');
-  return `${ano}-${mes}-${dia}`;
-}
-
 /** Até quando um título marcado "sem resposta" agora deve ficar fora da fila. */
 export function calcularSilenciadoAte(
   diasSilencio: number = DIAS_SILENCIO_SEM_RESPOSTA,
 ): string {
-  const data = new Date();
-  data.setHours(12, 0, 0, 0); // meio-dia: imune a horário de verão na soma de dias
-  data.setDate(data.getDate() + diasSilencio);
-  return paraDataLocalISO(data);
+  return somarDias(hojeISO(), diasSilencio);
 }
 
 /** Uma data-limite (promessa, silêncio) já chegou? Reaproveita

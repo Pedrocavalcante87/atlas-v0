@@ -180,7 +180,7 @@ function lerOriginal(original: unknown): Partial<Record<Campo, string>> | null {
 
 // ---- Montagem ---------------------------------------------------------------
 
-/** "21/09/2026 às 07:21", no relógio do servidor — o mesmo da fila e do histórico. */
+/** "21/09/2026 às 07:21", no fuso da empresa — o mesmo da fila e do histórico. */
 function dataHora(instante: Date): string {
   return `${formatarData(dataLocalISO(instante))} às ${formatarHora(instante)}`;
 }

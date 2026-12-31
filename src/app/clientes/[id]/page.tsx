@@ -46,7 +46,7 @@ const ROTULO_RESULTADO: Record<string, string> = {
   sem_resposta: 'sem resposta',
 };
 
-/** "21/09/2026 às 07:21", no relógio do servidor — o mesmo da fila. */
+/** "21/09/2026 às 07:21", no fuso da empresa — o mesmo da fila. */
 function dataHora(valorDoBanco: string): string {
   const instante = instanteDoBanco(valorDoBanco);
   return `${formatarData(dataLocalISO(instante))} às ${formatarHora(instante)}`;

@@ -825,6 +825,17 @@ e aprovado no mesmo dia ("faça o que você recomenda").
 - **[FATO]** Em 2026-12-15 o usuário informou que é a única pessoa usando o sistema. "Quem fez"
   fica **[ABERTO]**: sem login individual agora; reabrir quando houver segunda pessoa.
 
+### Piloto, com agente à parte — 2026-12-31
+
+- **[DECISÃO]** O usuário escolheu levar o produto a um piloto com uma empresa de fora da família e
+  construir o agente em Python **fora do produto**, em repositório próprio e com dados fictícios. A
+  §12.6 (nenhuma IA no caminho até vender) continua em vigor; a §8.4 segue sem autorização para
+  entrar no Atlas.
+- **[DECISÃO]** Preparação do piloto, primeiro passo: fuso da empresa e mensagem "vence hoje".
+  **Feito em 2026-12-31** (`lib/fuso.ts`, `REGRA_VERSAO` 2).
+- **[ABERTO]** Onde publicar a instância; qual empresa; região do banco (LGPD, transferência
+  internacional); as três faixas de "recuperado" propostas para a §12.8.
+
 ### Critério de entrada da Etapa 2
 
 1. Fase 0 executada e resultado registrado como descoberta empírica em [CLAUDE.md](CLAUDE.md).
