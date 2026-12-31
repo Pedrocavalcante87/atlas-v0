@@ -696,7 +696,7 @@ function Previa({
                   {amostra.map((l) => (
                     <tr key={l.linha} className="border-b border-borda last:border-0">
                       <td className="px-3 py-2 text-corpo text-texto-suave numero hidden sm:table-cell">{l.linha}</td>
-                      <td className="px-3 py-2 text-corpo text-texto max-w-56 truncate">{l.nome}</td>
+                      <td className="px-3 py-2 text-corpo text-texto w-full max-w-0 sm:w-auto sm:max-w-56 truncate">{l.nome}</td>
                       <td className="px-3 py-2 text-corpo text-texto-suave numero whitespace-nowrap hidden sm:table-cell">
                         {formatarTelefone(l.telefone)}
                       </td>
