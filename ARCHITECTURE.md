@@ -353,6 +353,20 @@ tem aviso próprio, com "Entrar de novo" em vez de "Tentar de novo".
 
 ---
 
+### 4.5 Teste sem banco (`/testar`)
+
+```
+TesteDePlanilha (navegador) → lib/ensaio.ts
+    → abrirCsv / interpretar      (a mesma leitura da prévia, §4.2)
+    → planejarImportacao          (sem títulos existentes: só duplicata interna)
+    → priorizarTitulos / agruparPorCliente (a mesma lista do dia, §4.1)
+```
+
+Não há requisição: o arquivo nunca sai do navegador. Por isso `ensaio.ts`, e tudo o que ele importa,
+precisa continuar sem `lib/supabase.ts` e sem API de Node. Com `ATLAS_MODO_TESTE=1`, `src/proxy.ts`
+serve só `/testar`, sem login, e recusa todo método além de GET/HEAD. Sem a variável, `/testar` fica
+atrás do login como as outras telas.
+
 ## 5. Onde estão as regras de negócio
 
 | Regra | Onde vive | Observação |
@@ -591,7 +605,7 @@ deles.
 
 - Sem camada de repositório: mudar um nome de coluna ou tabela exige busca manual em todos os
   arquivos que chamam `lib/supabase.ts`. Decisão consciente, não um descuido — ver §12.
-- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **496 casos**, todos
+- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **502 casos**, todos
   em `src/lib/`. Cobrem score e categorização (`prioridade`), parsing e planejamento do lote
   (`csv-import`), leitura de planilha bagunçada (`leitura-planilha`, `situacao`), apuração (`recuperacao`), classificação de falha e paginação por cursor
   (`supabase-io`), a máquina de estados de conflito (`importacao`), a assinatura/expiração do
@@ -619,7 +633,7 @@ deles.
   consulta paginada responde em menos de 1s no mesmo cenário. Paginação de UI continua fora de
   escopo por decisão, mas é o próximo gargalo real de percepção, e é decisão de produto.
 - `upload/page.tsx` tem ~950 linhas, com o estado do fluxo e seis componentes de apresentação
-  (`FormMapeamento`, `Previa`, `AvisoDeFusao`, `RelatorioFinal`, `LinhaDaAnalise`, `AvisoDeFalha`)
+  (`Previa`, `AvisoDeFusao`, `RelatorioFinal`, `LinhaDaAnalise`, `AvisoDeFalha`)
   no mesmo arquivo. Com a tela de mapeamento entregue (2026-12-09), o motivo para esperar acabou:
   dividir em `components/importacao/` é refatoração pendente, sem mudança de comportamento, e
   fica para um PR próprio.

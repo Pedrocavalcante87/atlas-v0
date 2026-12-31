@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 496 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 502 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 496 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 502 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -375,6 +375,23 @@ de limpeza.
 
 ---
 
+### 6. Teste com a sua planilha (`/testar`)
+
+Página para quem **não tem acesso ao Atlas** testar com a própria planilha: mostra o que foi lido, o
+que ficou de fora e por quê, quem o Atlas diria para cobrar hoje e a mensagem de cada um. No fim, a
+pessoa copia um resumo só com contagens, motivos e nomes de coluna e manda para quem conduz o teste.
+
+A leitura roda **no navegador** (`lib/ensaio.ts`), com as mesmas funções da importação e da lista do
+dia: a planilha não é enviada nem guardada, e fechar a página apaga tudo.
+
+Para publicar o teste, crie uma instância separada com uma única variável, `ATLAS_MODO_TESTE=1`, e
+nenhuma outra (nem Supabase, nem credencial). Ela serve só esta página, sem login, e recusa qualquer
+envio de dados. **Nunca ligue essa variável na instância de um cliente:** o painel deixa de abrir.
+
+O que o teste não cobre: a gravação no banco, a reimportação e o envio pelo WhatsApp.
+
+---
+
 ## Como o sistema prioriza os títulos
 
 O algoritmo de prioridade funciona em duas etapas:
@@ -525,7 +542,7 @@ banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 496 casos em 20 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 502 casos em 21 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -621,6 +638,9 @@ APP_PASSWORD=
 NEXT_PUBLIC_APP_FUSO=
 ```
 
+> `ATLAS_MODO_TESTE=1` é só para a instância de teste, que não usa nenhuma das variáveis acima (ver
+> [Teste com a sua planilha](#6-teste-com-a-sua-planilha-testar)).
+
 > A chave anônima (`NEXT_PUBLIC_SUPABASE_ANON_KEY`) **não é mais necessária** — nenhum código a
 > lê desde que o acesso ao banco passou a ser exclusivamente pela `service_role` no servidor.
 
@@ -662,7 +682,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 20 arquivos, 496 casos — deve passar em ~2s
+npm run test        # 21 arquivos, 502 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -672,7 +692,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  496 passed (496)
+      Tests  502 passed (502)
 ```
 
 ### 1. Testes automatizados
@@ -949,7 +969,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 496/496 |
+| 1 | Suíte automatizada verde | `npm run test` → 502/502 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -1008,6 +1028,7 @@ src/
 │   ├── csv-import.ts          # Aliases de coluna, normalização, validação e plano de importação
 │   ├── arquivo-csv.ts         # Bytes → grade de células, ou o motivo de não abrir
 │   ├── situacao.ts            # O título ainda é devido? (situação, pagamento, saldo)
+│   ├── ensaio.ts              # Leitura + lista do dia sem banco, no navegador (/testar)
 │   ├── leitura-planilha.ts    # Grade → lidas, ignoradas, fora ou perguntas
 │   ├── importacao.ts          # Gravação do lote de títulos (trata conflito de duplicidade)
 │   ├── credenciais.ts         # Credencial do ambiente e derivação do segredo de sessão
