@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 377 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 387 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 377 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 387 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -177,6 +177,8 @@ Tela para subir um arquivo CSV com os títulos de cobrança.
 2. Ao clicar em **"Analisar planilha"**, o arquivo é processado no servidor — mas **nada entra na fila ainda**. Essa etapa valida cada linha, detecta duplicatas contra o que já existe no sistema, monta uma prévia e guarda o que leu como um lote de importação, à espera da confirmação. Uma prévia não confirmada é descartada depois de 24 horas.
 3. A prévia mostra: quantos títulos estão prontos pra importar, quantas duplicatas e linhas ignoradas, quais colunas foram identificadas, o separador detectado, uma **análise financeira** do que seria importado (quanto já está vencido, quanto vence em até 3 dias, quanto é vencimento futuro) e uma **amostra das primeiras linhas como o sistema as leu** — cliente, telefone, valor e vencimento. A amostra é o lugar de perceber, antes de gravar, um valor ou uma data lidos errado.
 4. Você revisa e só então clica em **"Confirmar importação"** — é nesse momento que clientes e títulos são de fato gravados no banco. A checagem de duplicata é refeita nesse passo por segurança.
+   - Um título igual a outro que ainda não foi pago (em aberto, em promessa ou sem resposta) é duplicata: não entra de novo, e o que já existe continua como está.
+   - Um título igual a outro **já marcado como pago** aparece em "Já pagos no Atlas" e fica de fora. Só entra se você marcar a linha como cobrança nova.
 5. O relatório final mostra quantos títulos foram importados, duplicatas ignoradas e eventuais erros de gravação.
 
 > Essa separação em duas etapas existe para evitar subir uma planilha errada (coluna mapeada errado, data trocada) direto pro banco sem chance de revisão.
@@ -486,14 +488,14 @@ interacoes
 **Índice que carrega uma regra de negócio:**
 
 ```sql
-idx_titulos_aberto_unico
-  UNIQUE (cliente_id, valor, data_vencimento) WHERE status = 'aberto'
+idx_titulos_nao_pago_unico
+  UNIQUE (cliente_id, valor, data_vencimento) WHERE status <> 'pago'
 ```
 
-No máximo um título **em aberto** por cliente/valor/vencimento. É isso que impede que importar o
+No máximo um título **não pago** por cliente/valor/vencimento. É isso que impede que importar o
 mesmo arquivo em duas abas ao mesmo tempo gere cobrança em duplicidade. O recorte
-`WHERE status = 'aberto'` é intencional: um título já **pago** com os mesmos valores não bloqueia
-uma cobrança nova.
+`WHERE status <> 'pago'` é intencional: um título já **pago** com os mesmos valores não bloqueia no
+banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 
 ---
 
@@ -508,7 +510,7 @@ uma cobrança nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 377 casos em 18 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 387 casos em 18 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -537,7 +539,13 @@ supabase/migration-03-lote-de-importacao.sql
 supabase/migration-04-desfazer-importacao.sql
 supabase/migration-05-trilha-de-auditoria.sql
 supabase/migration-06-trilha-imutavel.sql
+supabase/migration-07-titulo-nao-pago-unico.sql
 ```
+
+A **07** faz a garantia contra cobrança repetida valer também para título em promessa ou sem
+resposta. **Ela pode apagar cópias** em aberto e sem histórico: rode antes o diagnóstico que está no
+cabeçalho do arquivo. **Rode depois de publicar esta versão**, não antes: a versão anterior, com
+este índice, relataria importações inteiras como não gravadas.
 
 A **04** cria a função `desfazer_importacao` e o status `desfeita`. Não apaga nada. Sem ela, o
 botão "Desfazer" em Gerenciar dados responde com a instrução de rodar este arquivo.
@@ -639,7 +647,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 18 arquivos, 377 casos — deve passar em ~2s
+npm run test        # 18 arquivos, 387 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -649,7 +657,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  377 passed (377)
+      Tests  387 passed (387)
 ```
 
 ### 1. Testes automatizados
@@ -796,7 +804,11 @@ cada resultado registrado remove só o título certo.
    tempo. As duas telas terminam sem erro e o total no banco é o do arquivo — não o dobro. Uma aba
    reporta os títulos como gravados, a outra como duplicatas.
 
-✅ **Passou se:** em nenhum dos quatro caminhos o mesmo título entra duas vezes.
+5. Marque um título como **promessa** e outro como **pago** e importe o arquivo de novo: o da
+   promessa conta como duplicata e continua em promessa; o pago aparece em "Já pagos no Atlas",
+   desmarcado, e só entra se você marcar.
+
+✅ **Passou se:** em nenhum dos cinco caminhos o mesmo título entra duas vezes.
 
 #### Cenário 4 — Colunas com nomes de ERP
 
@@ -920,7 +932,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 377/377 |
+| 1 | Suíte automatizada verde | `npm run test` → 387/387 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -1000,7 +1012,8 @@ supabase/
 ├── migration-03-lote-de-importacao.sql   # Lote de importação e origem de cada título
 ├── migration-04-desfazer-importacao.sql  # Desfazer uma importação (função no banco)
 ├── migration-05-trilha-de-auditoria.sql  # Fotografia do envio e linha original (auditoria)
-└── migration-06-trilha-imutavel.sql      # Histórico de cobrança e lotes não se apagam
+├── migration-06-trilha-imutavel.sql      # Histórico de cobrança e lotes não se apagam
+└── migration-07-titulo-nao-pago-unico.sql # Índice único de título não pago
 
 teste.csv          # Planilha de exemplo — caso simples
 teste_varejo.csv   # Planilha de exemplo — caso realista (ERP, formatos misturados, linhas ruins)
@@ -1021,7 +1034,7 @@ está nos comentários de cabeçalho desses arquivos e em [ARCHITECTURE.md](ARCH
 | **Toda leitura do banco é paginada e tem prazo** | O PostgREST corta a resposta em 1000 linhas — medido neste projeto: com 1149 títulos não pagos, um `select` sem paginar devolveu 1000, e a fila perdia o resto em silêncio. E sem prazo, uma queda de DNS deixava a home carregando por mais de um minuto. | `lib/supabase-io.ts` |
 | **Lista vazia nunca pode significar "a consulta falhou"** | Falha de leitura vira exceção e aviso em vermelho; `/dados` esconde os botões de limpeza enquanto o estado real for desconhecido — já foi possível ver "0 títulos" por erro de leitura e clicar em "Limpar tudo" logo abaixo. | `app/page.tsx`, `app/dados/page.tsx` |
 | **Valor ambíguo é recusado, não adivinhado** | `1.500` é mil e quinhentos em BR e um e cinquenta em US. O sistema gravava **R$ 1,50 no lugar de R$ 1.500** sem avisar. Uma cobrança recusada e visível é melhor que uma errada e silenciosa. | `lib/csv-import.ts` |
-| **Unicidade garantida por índice parcial no banco, não por checagem no app** | Duas abas confirmando a mesma importação passavam pelas duas checagens antes de qualquer gravação. Só o banco resolve corrida; o app trata o conflito e reporta como duplicata. | `supabase/migration-02…`, `lib/importacao.ts` |
+| **Unicidade garantida por índice parcial no banco, não por checagem no app** | Duas abas confirmando a mesma importação passavam pelas duas checagens antes de qualquer gravação. Só o banco resolve corrida; o app trata o conflito e reporta como duplicata. | `supabase/migration-07…`, `lib/importacao.ts` |
 | **Prévia e confirmação compartilham a mesma validação** | Sem isso, uma linha aprovada na prévia podia ser recusada na gravação — e há um teste de paridade só para travar essa divergência. | `lib/csv-import.ts` + `csv-import.test.ts` |
 | **"—" em vez de "R$ 0,00" quando a apuração não pôde ser feita** | Zero é uma afirmação sobre dinheiro. Se o dado não existe, o certo é dizer que não existe. | `lib/recuperacao.ts` |
 | **A fila é uma `<table>` de verdade** | São dados tabulares, e o leitor de tela depende da associação célula-cabeçalho para anunciar "Valor em aberto: R$ 5.600,00" em vez de ler números soltos. | `components/FilaCobranca.tsx` |

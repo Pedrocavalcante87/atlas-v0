@@ -33,6 +33,20 @@ export function idDoLote(corpo: unknown): string | null {
   return typeof id === 'string' && UUID.test(id) ? id : null;
 }
 
+/**
+ * As linhas iguais a um título já pago que a pessoa marcou como cobrança nova.
+ * Ausente = nenhuma. `null` = corpo malformado, que a rota recusa.
+ *
+ * Um número que não esteja no lote não precisa de recusa: a autorização só é
+ * consultada para as linhas lidas do banco, então ele não autoriza nada.
+ */
+export function linhasAutorizadas(corpo: unknown): Set<number> | null {
+  const valor = (corpo as Record<string, unknown> | null)?.linhasAutorizadas;
+  if (valor === undefined) return new Set();
+  if (!Array.isArray(valor) || !valor.every((n) => Number.isInteger(n) && n > 0)) return null;
+  return new Set(valor as number[]);
+}
+
 /** Instante antes do qual uma prévia não confirmada já pode ser apagada. */
 export function limiteDaPrevia(agora: Date): string {
   return new Date(agora.getTime() - PRAZO_DA_PREVIA_HORAS * 3_600_000).toISOString();

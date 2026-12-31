@@ -87,7 +87,7 @@ describe('consultar', () => {
     // no banco. Discriminar por código é a única forma correta.
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const conflito = {
-      message: 'duplicate key value violates unique constraint "idx_titulos_aberto_unico"',
+      message: 'duplicate key value violates unique constraint "idx_titulos_nao_pago_unico"',
       code: '23505',
     };
     const r = await consultar(responde({ error: conflito }), 'insert');

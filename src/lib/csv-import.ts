@@ -9,6 +9,8 @@
 // era reaproveitada pela rota de gravação (ver ARCHITECTURE.md §6 e §9).
 // ---------------------------------------------------------------------------
 
+import type { StatusTitulo } from '@/types';
+
 // Mapa de aliases — colunas conhecidas de diferentes sistemas (ERP, planilhas)
 export const COLUMN_ALIASES: Record<string, string[]> = {
   nome: [
@@ -655,6 +657,8 @@ export interface TituloExistente {
   cliente_id: string;
   valor: number;
   data_vencimento: string;
+  /** Decide se o título já é a mesma cobrança (não pago) ou uma já encerrada (pago). */
+  status: StatusTitulo;
 }
 
 /** Título pronto para inserção, com a linha de origem para relatar erro. */
@@ -668,14 +672,20 @@ export interface TituloParaInserir {
 export interface PlanoDeImportacao {
   aInserir: TituloParaInserir[];
   duplicatas: number;
+  /**
+   * Linhas iguais a um título já PAGO, que ninguém autorizou. Não entram
+   * sozinhas: tanto pode ser cobrança nova quanto baixa que ainda não foi feita
+   * no sistema de origem, e só quem conhece o cliente sabe.
+   */
+  jaPagas: LinhaImportacao[];
   /** Linhas cujo cliente não voltou do upsert — nunca devem sumir caladas. */
   semCliente: LinhaImportacao[];
 }
 
 /**
- * Chave de identidade de um título em aberto: mesmo cliente, mesmo valor,
- * mesmo vencimento. É a MESMA regra que o loop linha-a-linha aplicava via
- * `.eq('cliente_id',…).eq('valor',…).eq('data_vencimento',…).eq('status','aberto')`.
+ * Chave de identidade de um título: mesmo cliente, mesmo valor, mesmo
+ * vencimento. O status não entra na chave; quem decide o que fazer com um
+ * título pago é `planejarImportacao`.
  *
  * `Number(valor)` normaliza os dois lados antes de comparar: o Postgres devolve
  * `numeric` como número JSON (2850.00 vira 2850, 1200.50 vira 1200.5) e o CSV
@@ -689,9 +699,10 @@ function chaveDoTitulo(clienteId: string, valor: number, dataVencimento: string)
 /**
  * Dos títulos que iam ser inseridos, quais ainda não existem no banco.
  *
- * Usada quando o índice único (`supabase/migration-02`) recusa um lote porque
+ * Usada quando o índice único (`supabase/migration-07`) recusa um lote porque
  * outra importação gravou parte dele no meio do caminho: reconsultamos o que
- * existe agora e reenviamos só o que falta.
+ * existe agora e reenviamos só o que falta. Título pago não conta: ele não
+ * está no índice, e uma linha igual a ele só chega aqui se foi autorizada.
  *
  * Vive aqui, junto de `planejarImportacao`, porque as duas precisam concordar
  * sobre o que é "o mesmo título" — se a chave divergir entre a decisão inicial
@@ -703,7 +714,9 @@ export function removerJaExistentes<T extends { cliente_id: string; valor: numbe
   existentes: TituloExistente[],
 ): T[] {
   const jaExiste = new Set(
-    existentes.map((t) => chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento)),
+    existentes
+      .filter((t) => t.status !== 'pago')
+      .map((t) => chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento)),
   );
   return pendentes.filter(
     (t) => !jaExiste.has(chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento)),
@@ -741,21 +754,30 @@ export function clientesParaUpsert(
  * título aceito entra no conjunto `vistos`, então a próxima linha igual conta
  * como duplicata em vez de virar um segundo registro.
  *
- * Preserva também o recorte de `status = 'aberto'`: `titulosExistentes` deve
- * vir filtrado por isso. Um título já pago não bloqueia a reimportação — é uma
- * cobrança nova, não uma repetição.
+ * `titulosExistentes` traz TODOS os status. Até 2026-12-31 vinha só o que
+ * estava `aberto`, e reimportar a planilha no meio de uma promessa criava uma
+ * segunda cobrança da mesma dívida. Agora:
+ *
+ *   - não pago (aberto, promessa, sem resposta) → duplicata, o título fica como está;
+ *   - pago → `jaPagas`, a menos que a linha esteja em `autorizadas`.
+ *
+ * Se existem os dois, vence o não pago: a cobrança já está em andamento.
  */
 export function planejarImportacao(
   linhas: LinhaImportacao[],
   clienteIdPorTelefone: Map<string, string>,
   titulosExistentes: TituloExistente[],
+  autorizadas: ReadonlySet<number> = new Set(),
 ): PlanoDeImportacao {
-  const vistos = new Set(
-    titulosExistentes.map((t) => chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento)),
-  );
+  const vistos = new Set<string>();
+  const pagos = new Set<string>();
+  for (const t of titulosExistentes) {
+    (t.status === 'pago' ? pagos : vistos).add(chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento));
+  }
 
   const aInserir: TituloParaInserir[] = [];
   const semCliente: LinhaImportacao[] = [];
+  const jaPagas: LinhaImportacao[] = [];
   let duplicatas = 0;
 
   for (const l of linhas) {
@@ -772,6 +794,11 @@ export function planejarImportacao(
     }
 
     vistos.add(chave);
+    if (pagos.has(chave) && !autorizadas.has(l.linha)) {
+      jaPagas.push(l);
+      continue;
+    }
+
     aInserir.push({
       linha: l.linha,
       cliente_id: clienteId,
@@ -780,7 +807,7 @@ export function planejarImportacao(
     });
   }
 
-  return { aInserir, duplicatas, semCliente };
+  return { aInserir, duplicatas, jaPagas, semCliente };
 }
 
 /** Quebra uma lista em lotes de no máximo `tamanho`. */
