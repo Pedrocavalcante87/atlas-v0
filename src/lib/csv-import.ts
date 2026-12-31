@@ -39,10 +39,25 @@ export function normalizarHeader(h: string): string {
   return h.trim().toLowerCase().replace(/[\s\-\.\/]+/g, '_');
 }
 
+/** Minúsculas, sem acento e sem espaço repetido — para comparar texto digitado por gente. */
+export function semAcento(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Nome de coluna para RECONHECER ("Razão Social" → `razao_social`, "Pagou?" →
+ * `pagou`). Separado de `normalizarHeader` de propósito: aquele compõe a
+ * assinatura gravada nos lotes, e mudá-lo faria o sistema esquecer os
+ * mapeamentos que alguém já confirmou.
+ */
+export function chaveDoCabecalho(h: string): string {
+  return semAcento(h).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
 export function detectarMapeamentoColunas(
   headers: string[],
 ): { mapping: Record<string, string | null>; headerNorm: string[] } {
-  const headerNorm = headers.map(normalizarHeader);
+  const headerNorm = headers.map(chaveDoCabecalho);
   const mapping: Record<string, string | null> = {
     nome: null,
     telefone: null,
@@ -101,41 +116,76 @@ function semMoeda(raw: string): string {
   return raw.trim().replace(/^R\$\s*/, '').replace(/^\$\s*/, '').trim();
 }
 
+/** `1 500,00` → `1500,00`: espaço só é milhar se separar grupos de exatamente três dígitos. */
+function semEspacoDeMilhar(s: string): string {
+  return /^-?\d{1,3}(?:\s\d{3})+(?:[.,]\d*)?$/.test(s) ? s.replace(/\s/g, '') : s;
+}
+
 /**
- * Que convenção UMA célula prova, se prova alguma.
+ * O que UM texto de valor significa, olhando só para ele:
+ *   - `numero`: há uma leitura só; `prova` diz que convenção ela demonstra;
+ *   - `milhar_ou_decimal`: um separador seguido de três dígitos (`1.500`,
+ *     `1,500`) — só a coluna pode decidir;
+ *   - `invalido`: o texto INTEIRO não forma um valor.
  *
- * Só conta o que tem uma única leitura:
- *   - ponto e vírgula juntos: o último separador é o decimal (`1.500,00` → br,
- *     `1,500.00` → us);
- *   - vírgula seguida de 1 ou 2 dígitos (`1500,5`) → br: vírgula decimal;
- *   - um ponto seguido de 1, 2 ou 4+ dígitos (`1500.50`) → us: ponto decimal;
- *   - dois ou mais pontos em grupos de três (`1.234.567`) → br: ponto de milhar.
- *
- * Não contam: `1.500` (o próprio caso ambíguo), `1500` (sem separador) e
- * `1,500` — vírgula com três dígitos, que `normalizarValor` lê como milhar desde
- * antes desta mudança. Usá-la como prova de US faria uma célula que já é
- * interpretada por regra fixa decidir a coluna inteira.
+ * "Inteiro" é o ponto. A versão anterior terminava em `parseFloat`, que lê o
+ * começo e descarta o resto calado: `1 500,00` virava R$ 1, `3x 500,00` virava
+ * R$ 3 e `150,00 D` virava R$ 15.000. Sobra de texto agora recusa a célula.
  */
+type LeituraDeValor =
+  | { tipo: 'numero'; valor: number; prova: ConvencaoNumerica | null }
+  | { tipo: 'milhar_ou_decimal'; separador: '.' | ','; milhar: number }
+  | { tipo: 'invalido' };
+
+function lerValor(raw: string): LeituraDeValor {
+  const invalido: LeituraDeValor = { tipo: 'invalido' };
+  const texto = semEspacoDeMilhar(semMoeda(raw));
+  const m = /^(-?)([\d.,]*\d[\d.,]*)$/.exec(texto);
+  if (!m) return invalido;
+  const sinal = m[1] ? -1 : 1;
+  const s = m[2];
+
+  /** Parte inteira já sem separador + decimais; terceira casa em diante só se for zero. */
+  const numero = (inteiro: string, decimais: string, prova: ConvencaoNumerica | null): LeituraDeValor => {
+    if (!/^\d*$/.test(inteiro) || !/^\d{0,2}0*$/.test(decimais)) return invalido;
+    return { tipo: 'numero', valor: sinal * Number(`${inteiro || '0'}.${decimais || '0'}`), prova };
+  };
+  const emGrupos = (t: string, sep: string) => {
+    const [primeiro, ...resto] = t.split(sep);
+    return /^[1-9]\d{0,2}$/.test(primeiro) && resto.every((g) => /^\d{3}$/.test(g));
+  };
+
+  const ponto = s.lastIndexOf('.');
+  const virgula = s.lastIndexOf(',');
+  if (ponto < 0 && virgula < 0) return numero(s, '', null);
+
+  if (ponto >= 0 && virgula >= 0) {
+    const [milhar, decimal]: ['.' | ',', '.' | ','] = virgula > ponto ? ['.', ','] : [',', '.'];
+    const partes = s.split(decimal);
+    if (partes.length !== 2 || !emGrupos(partes[0], milhar)) return invalido;
+    return numero(partes[0].split(milhar).join(''), partes[1], decimal === ',' ? 'br' : 'us');
+  }
+
+  const sep = ponto >= 0 ? '.' : ',';
+  const partes = s.split(sep);
+  if (partes.length > 2) {
+    // Dois ou mais separadores iguais: não existe número com duas partes
+    // decimais, então milhar é a única leitura — se os grupos forem de três.
+    return emGrupos(s, sep) ? numero(partes.join(''), '', sep === '.' ? 'br' : 'us') : invalido;
+  }
+  if (partes[1].length === 3 && emGrupos(s, sep)) {
+    return { tipo: 'milhar_ou_decimal', separador: sep, milhar: sinal * Number(partes.join('')) };
+  }
+  // Decimal sem ambiguidade. Inclui `1500,000` e `1500.0000`: "1500" não é
+  // grupo de milhar (teria no máximo três dígitos), então o separador só pode
+  // ser o decimal. Antes isso era lido como R$ 1.500.000 e R$ 15.000.000.
+  return numero(partes[0], partes[1], partes[1] === '' ? null : sep === ',' ? 'br' : 'us');
+}
+
+/** Que convenção UMA célula prova, se prova alguma. Célula ambígua não vota. */
 function convencaoProvadaPelaCelula(raw: string): ConvencaoNumerica | null {
-  const s = semMoeda(raw);
-  if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return null;
-
-  const temPonto = s.includes('.');
-  const temVirgula = s.includes(',');
-
-  if (temPonto && temVirgula) {
-    return s.lastIndexOf(',') > s.lastIndexOf('.') ? 'br' : 'us';
-  }
-  if (temVirgula) {
-    const partes = s.split(',');
-    return partes.length === 2 && /^\d{1,2}$/.test(partes[1]) ? 'br' : null;
-  }
-  if (temPonto) {
-    const grupos = s.split('.').slice(1);
-    if (grupos.length === 1) return /^\d{3}$/.test(grupos[0]) ? null : 'us';
-    return grupos.every((g) => /^\d{3}$/.test(g)) ? 'br' : null;
-  }
-  return null;
+  const l = lerValor(raw);
+  return l.tipo === 'numero' ? l.prova : null;
 }
 
 /** Decide a convenção numérica da coluna de valor a partir de todas as células dela. */
@@ -164,6 +214,8 @@ export interface PerfilDeData {
   ordem: OrdemDeData;
   /** A ordem veio de prova na coluna (e não do padrão por falta de prova). */
   provada: boolean;
+  /** A coluna não provou e quem está importando respondeu a ordem na tela. */
+  informada?: boolean;
 }
 
 const DATA_COM_DIA_E_MES = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/;
@@ -237,7 +289,9 @@ export function descreverLeitura(valor: PerfilDeValor, data: PerfilDeData): { va
   const textoData =
     data.ordem === 'indefinida'
       ? 'a coluna mistura DD/MM e MM/DD — datas como 03/04 serão recusadas'
-      : data.ordem === 'mdy'
+      : data.informada
+        ? `${data.ordem === 'mdy' ? 'mês primeiro (MM/DD/AAAA)' : 'dia primeiro (DD/MM/AAAA)'}, como você respondeu`
+        : data.ordem === 'mdy'
         ? 'mês primeiro (MM/DD/AAAA), provado pela coluna'
         : data.provada
           ? 'dia primeiro (DD/MM/AAAA), provado pela coluna'
@@ -245,79 +299,27 @@ export function descreverLeitura(valor: PerfilDeValor, data: PerfilDeData): { va
   return { valor: textoValor, data: textoData };
 }
 
+/**
+ * Texto de valor → número, ou `NaN` quando não há uma leitura única.
+ *
+ * O caso ambíguo é o separador seguido de três dígitos. `1.500` é mil e
+ * quinhentos em BR e um e meio em US; `1,500` é o espelho. Assumir decimal
+ * gravava R$ 1,50 no lugar de R$ 1.500 em silêncio; assumir milhar cobraria
+ * 1000x a mais. Número de dinheiro não se inventa (CLAUDE.md), então recusamos.
+ *
+ * Só a COLUNA desempata (`perfilarColunaValor`), e só a favor do MILHAR: ponto
+ * numa coluna BR, vírgula numa coluna US. A leitura decimal com três casas
+ * nunca é aceita — dinheiro não se escreve assim, e o caso real é o ERP que
+ * exporta `2850.00` com uma célula digitada à mão como `1.500`.
+ *
+ * (Até 2026-12-31 `1,500` sem prova era lido como 1500 por regra fixa. Saiu:
+ * um ERP que exporta três casas manda `150,000` para dizer cento e cinquenta.)
+ */
 export function normalizarValor(raw: string, convencao: ConvencaoNumerica | null = null): number {
-  let s = semMoeda(raw);
-
-  const temPonto = s.includes('.');
-  const temVirgula = s.includes(',');
-
-  if (temPonto && temVirgula) {
-    const ultimoPonto = s.lastIndexOf('.');
-    const ultimaVirgula = s.lastIndexOf(',');
-    if (ultimaVirgula > ultimoPonto) {
-      s = s.replace(/\./g, '').replace(',', '.');
-    } else {
-      s = s.replace(/,/g, '');
-    }
-  } else if (temVirgula) {
-    const posVirgula = s.lastIndexOf(',');
-    const aposVirgula = s.slice(posVirgula + 1);
-    if (aposVirgula.length <= 2) {
-      s = s.replace(',', '.');
-    } else if (convencao === 'br') {
-      // `1,500` é lido como milhar por regra fixa — mas numa coluna que PROVOU
-      // vírgula decimal, isso seria gravar mil vezes o que a planilha diz
-      // (1,500 em BR é um e meio). A coluna contradiz a regra; recusamos.
-      return NaN;
-    } else {
-      s = s.replace(/,/g, '');
-    }
-  } else if (temPonto) {
-    // Só pontos, nenhuma vírgula — o caso onde mora o defeito do §5.3.
-    //
-    // O que decide é a forma dos grupos DEPOIS de cada ponto. Separador de
-    // milhar sempre deixa grupos de exatamente três dígitos; decimal deixa um
-    // ou dois. Três situações, e só uma delas é ambígua de verdade:
-    const grupos = s.split('.').slice(1);
-    const todosDeTres = grupos.every((g) => /^\d{3}$/.test(g));
-
-    if (grupos.length > 1) {
-      // DOIS OU MAIS pontos: não existe número com duas partes decimais, então
-      // milhar é a única leitura possível — não há escolha a fazer, e por isso
-      // isto não invade o §5.3. Antes, `parseFloat('1.234.567')` parava no
-      // segundo ponto e devolvia 1.234: R$ 1,2 milhão virava R$ 1,23.
-      //
-      // Se os grupos não são todos de três (`1.500.00`), o texto não é milhar
-      // nem decimal em convenção nenhuma — é formato que não sabemos ler, e
-      // limpar os pontos daria 150000, um número inventado.
-      if (!todosDeTres) return NaN;
-      s = s.replace(/\./g, '');
-    } else if (todosDeTres) {
-      // UM ponto com exatamente três dígitos: `1.500` é mil e quinhentos em
-      // convenção BR e um e meio em US. As duas leituras são legítimas e a
-      // célula sozinha não decide — é exatamente o §5.3.
-      //
-      // Recusamos em vez de adivinhar. Assumir decimal gravava R$ 1,50 no lugar
-      // de R$ 1.500 em silêncio; assumir milhar cobraria 1000x a mais de quem
-      // exporta em US. Número de dinheiro não se inventa (CLAUDE.md), e célula
-      // que não parseia vira linha rejeitada com motivo (PLANEJAMENTO.md §9,
-      // barreira #5). Quem explica o porquê ao usuário é `motivoValorRecusado`.
-      //
-      // A única coisa que desempata é a COLUNA (`perfilarColunaValor`). E ela
-      // só desempata num sentido: se a coluna prova ponto de MILHAR (BR), a
-      // célula é mil e quinhentos. Se prova ponto DECIMAL (US), a leitura que
-      // sobra é R$ 1,50 escrito com três casas — dinheiro não se escreve assim,
-      // e o caso real é o oposto: ERP que exporta `2850.00` cru e uma célula
-      // digitada à mão como `1.500` querendo dizer mil e quinhentos. Aceitar
-      // ali seria reintroduzir exatamente o R$ 1,50 calado. Segue recusada.
-      if (convencao === 'br') return parseFloat(s.replace('.', ''));
-      return NaN;
-    }
-    // Um ponto com um, dois ou 4+ dígitos (`1500.00`, `1500.5`) é decimal sem
-    // ambiguidade: milhar teria exatamente três. parseFloat resolve.
-  }
-
-  return parseFloat(s);
+  const l = lerValor(raw);
+  if (l.tipo === 'numero') return l.valor;
+  if (l.tipo === 'invalido') return NaN;
+  return convencao === (l.separador === '.' ? 'br' : 'us') ? l.milhar : NaN;
 }
 
 /**
@@ -339,7 +341,10 @@ export function normalizarValor(raw: string, convencao: ConvencaoNumerica | null
 function montarDataISO(dia: string, mes: string, ano: string): string | null {
   const d = Number(dia);
   const m = Number(mes);
-  if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
+  if (!(m >= 1 && m <= 12) || !(d >= 1)) return null;
+  // Último dia do mês de verdade. `31/11/2026` passava aqui e só o Postgres
+  // recusava — derrubando a prévia do arquivo inteiro sem dizer qual linha.
+  if (d > new Date(Date.UTC(Number(ano), m, 0)).getUTCDate()) return null;
   return `${ano}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
@@ -405,7 +410,23 @@ export function motivoValorRecusado(raw: string, perfil?: PerfilDeValor): string
     );
   }
 
-  return `Valor inválido — "${raw.trim()}"`;
+  if (/^\d{1,3},\d{3}$/.test(s)) {
+    return (
+      `Valor ambíguo — "${raw.trim()}" pode significar R$ ${s.replace(',', '.')},00 ` +
+      `(vírgula como milhar) ou R$ ${s.replace(/0$/, '')} (vírgula como decimal). ` +
+      `Escreva com os centavos ("${s.replace(',', '.')},00") para não deixar dúvida.`
+    );
+  }
+
+  if (/^(-.*|\(.*\)|.*\d\s*-)$/.test(s) && /\d/.test(s)) {
+    return `Valor negativo — "${raw.trim()}" parece crédito ou estorno, não uma cobrança.`;
+  }
+
+  if (/\d/.test(s) && /[^\d.,\s]/.test(s)) {
+    return `Valor com texto junto — "${raw.trim()}". Deixe só o número na célula para não haver leitura errada.`;
+  }
+
+  return raw.trim() ? `Valor inválido — "${raw.trim()}"` : 'Valor em branco';
 }
 
 export function normalizarData(raw: string, ordem: OrdemDeData = 'dmy'): string | null {
