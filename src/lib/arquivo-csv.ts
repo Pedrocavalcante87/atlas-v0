@@ -164,3 +164,11 @@ export function abrirCsv(textoBruto: string): Abertura {
     },
   };
 }
+
+/** O separador como a pessoa o conhece. */
+export function rotuloDoSeparador(delimiter: string): string {
+  return delimiter === ';' ? 'ponto e vírgula (;)'
+    : delimiter === '\t' ? 'tab'
+    : delimiter === '|' ? 'pipe (|)'
+    : 'vírgula (,)';
+}

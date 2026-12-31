@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 496 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 502 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 496 casos, todos em src/lib/
+npm run test    # vitest — 502 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 496 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 502 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
 nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
@@ -253,6 +253,8 @@ lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é J
 (de onde veio cada título: lote, mapeamento, leitura, linha original, envios, cálculo de hoje e o que o Atlas não registrou)
 `fotografia.ts` (o que o clique em "Enviar" grava: destino, cálculo do momento, versão da regra)
 e `resumo-do-dia.ts` (os números do topo da lista do dia: vencidos, vencem hoje, a vencer, em aberto).
+
+`ensaio.ts` (planilha lida e priorizada sem banco, resumo sem dado de cliente).
 
 **Validação visual existe**, fora da suíte: não há teste de componente, mas a interface pode ser
 exercitada num navegador real (Edge headless controlado por `puppeteer-core` instalado fora do
@@ -290,6 +292,7 @@ src/
 │   ├── csv-import.ts   # domínio puro: parsing, validação, planejamento do lote
 │   ├── arquivo-csv.ts  # domínio puro: bytes → grade de células, ou o motivo de não abrir
 │   ├── situacao.ts     # domínio puro: o título ainda é devido? (colunas de situação e pagamento)
+│   ├── ensaio.ts       # domínio puro: a planilha lida e priorizada sem banco, no navegador (/testar)
 │   ├── leitura-planilha.ts # domínio puro: grade → linhas lidas, ignoradas, fora ou perguntas
 │   ├── format.ts       # exibição pura: moeda, plural, datas, `instanteDoBanco`, rótulo de vencimento
 │   ├── fuso.ts         # domínio puro: que dia é hoje na empresa (NEXT_PUBLIC_APP_FUSO), conta de dias
@@ -830,6 +833,12 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
   O comportamento sem `APP_PASSWORD` espelha `proxy.ts` de propósito (dev libera, produção recusa);
   divergir criaria página que abre com botões que não funcionam.
 - Comparação de senha em `api/login/route.ts` usa `crypto.timingSafeEqual` (constant-time).
+- **`/testar` promete que a planilha não sai do aparelho** (desde 2026-12-31). Nada de `fetch`,
+  Server Action, `localStorage` ou script de terceiros em `components/TesteDePlanilha.tsx`. Com
+  `ATLAS_MODO_TESTE=1` o proxy serve só essa página, sem login, e recusa qualquer método além de
+  GET/HEAD: é uma instância separada, sem banco, nunca a de um cliente. O resumo que a pessoa copia
+  corta cada motivo no primeiro sinal antes da célula (`ensaio.ts::motivoSemDados`): **motivo novo de
+  linha recusada põe o conteúdo da planilha entre aspas, depois do diagnóstico.**
 - **`POST /api/logout` é pública no proxy, de propósito** — só apaga o cookie de quem chama. Com
   ela protegida, "Sair" com a sessão vencida caía num 404 em texto. É POST, nunca GET (o prefetch
   do `Link` dispararia um link de saída). O nome do cookie é `COOKIE_SESSAO` (`lib/sessao.ts`),

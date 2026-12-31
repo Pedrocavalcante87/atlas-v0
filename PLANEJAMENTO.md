@@ -850,6 +850,17 @@ e aprovado no mesmo dia ("faça o que você recomenda").
 - **[ABERTO]** Onde publicar a instância; qual empresa; região do banco (LGPD, transferência
   internacional); as três faixas de "recuperado" propostas para a §12.8.
 
+### Teste com planilhas reais, antes do piloto — 2026-12-31
+
+- **[DECISÃO]** Sem empresa escolhida para o piloto, o usuário quer primeiro que pessoas comuns
+  testem com as próprias planilhas reais, para saber se a leitura funciona.
+- **[DECISÃO]** O teste roda no navegador de cada pessoa (`/testar`, `lib/ensaio.ts`), sem banco e sem
+  login. Dar acesso ao Atlas misturaria os dados de todos numa credencial só, e a trilha imutável não
+  deixaria apagá-los depois. Custo: não testa gravação, reimportação nem envio.
+- **[HIPÓTESE]** A leitura acerta planilhas reais. Como testar: os resumos que as pessoas mandarem
+  (lidas, não lidas por motivo, "leu certo?"). Eles também escolhem o que entra na Etapa 2 abaixo.
+- **[ABERTO]** Onde publicar a instância de teste.
+
 ### Leitura de planilhas bagunçadas — 2026-12-31
 
 - **[FATO]** Medido com 63 planilhas fictícias pela rota real, antes da correção: 20 lidas errado ou

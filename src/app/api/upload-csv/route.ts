@@ -16,7 +16,7 @@ import {
   type Campo,
   type Mapeamento,
 } from '@/lib/mapeamento';
-import { abrirCsv, decodificar } from '@/lib/arquivo-csv';
+import { abrirCsv, decodificar, rotuloDoSeparador } from '@/lib/arquivo-csv';
 import { interpretar, lerRespostas, VERSAO_DA_LEITURA, type Respostas } from '@/lib/leitura-planilha';
 import {
   limiteDaPrevia,
@@ -211,13 +211,6 @@ function jsonOuNulo(texto: FormDataEntryValue | null): unknown {
   } catch {
     return null;
   }
-}
-
-function rotuloDoSeparador(delimiter: string): string {
-  return delimiter === ';' ? 'ponto e vírgula (;)'
-    : delimiter === '\t' ? 'tab'
-    : delimiter === '|' ? 'pipe (|)'
-    : 'vírgula (,)';
 }
 
 export async function POST(request: NextRequest) {
