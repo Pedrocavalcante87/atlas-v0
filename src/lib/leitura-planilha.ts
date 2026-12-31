@@ -30,7 +30,7 @@ import {
   type PerfilDeValor,
   type ProvaDaColuna,
 } from './csv-import';
-import { CAMPOS, type Campo, type Mapeamento, type OrigemDoMapeamento } from './mapeamento';
+import { CAMPOS, mapeamentoCompleto, type Campo, type Mapeamento, type OrigemDoMapeamento } from './mapeamento';
 import {
   acharColunasDeSituacao,
   situacaoDaLinha,
@@ -208,11 +208,12 @@ export function interpretar(
   ) {
     mapeamento = escolha.lembrado.mapeamento;
     origem = 'lembrado';
-  } else if (semDisputa && CAMPOS.every((c) => sugestao[c])) {
-    mapeamento = sugestao as Mapeamento;
-    origem = 'automatico';
   } else {
-    return { tipo: 'colunas', sugestao, faltando: CAMPOS.filter((c) => !sugestao[c]), disputas };
+    const completo = semDisputa ? mapeamentoCompleto(sugestao) : null;
+    if (completo) {
+      mapeamento = completo;
+      origem = 'automatico';
+    } else return { tipo: 'colunas', sugestao, faltando: CAMPOS.filter((c) => !sugestao[c]), disputas };
   }
 
   const cel = (l: LinhaDoArquivo, c: Campo) => (l.celulas[mapeamento[c]] ?? '').trim();

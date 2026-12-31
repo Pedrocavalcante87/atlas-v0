@@ -7,6 +7,8 @@ import { chamarApi, mensagemDeFalha, type FalhaDeResposta } from '@/lib/resposta
 import Pagina from '@/components/ui/Pagina';
 import CabecalhoPagina from '@/components/ui/CabecalhoPagina';
 import Painel from '@/components/ui/Painel';
+import PerguntasDaPrevia from '@/components/PerguntasDaPrevia';
+import type { PerguntaDeSituacao, Respostas } from '@/lib/leitura-planilha';
 import Aviso from '@/components/ui/Aviso';
 import KpiCard from '@/components/ui/KpiCard';
 import Badge from '@/components/ui/Badge';
@@ -46,6 +48,8 @@ interface LinhaIgnorada {
   linha: number;
   nome: string;
   motivo: string;
+  /** O valor da célula, quando deu para ler: dinheiro que ficou de fora. */
+  valor: number | null;
 }
 
 interface LinhaValida {
@@ -63,6 +67,10 @@ interface PreviewResult {
   duplicatas: number;
   errors: string[];
   linhasIgnoradas: LinhaIgnorada[];
+  /** Pagos, cancelados etc., pelo que a planilha dizia. */
+  fora: { motivo: string; quantidade: number; valor: number }[];
+  acentosPerdidos: boolean;
+  maioresValores: LinhaValida[];
   colunasDetectadas: Record<string, string>;
   separadorDetectado: string;
   /** Como a coluna de valor e a de vencimento foram lidas — decidido pela coluna inteira. */
@@ -95,9 +103,24 @@ interface PedidoDeMapeamento {
   amostras: Record<string, string[]>;
   sugestao: Partial<Record<Campo, string | null>>;
   faltando: Campo[];
+  /** Campos com mais de uma coluna possível, e quais. */
+  disputas: Partial<Record<Campo, string[]>>;
+  semCabecalho: boolean;
 }
 
-type RespostaDaAnalise = PreviewResult | PedidoDeMapeamento;
+/** O arquivo admite mais de uma leitura e só a pessoa sabe qual vale. Nada foi gravado. */
+interface PedidoDeResposta {
+  precisaResposta: true;
+  mapeamento: Mapeamento | null;
+  situacoes: PerguntaDeSituacao[];
+  dataAmbigua: string | null;
+}
+
+type RespostaDaAnalise = PreviewResult | PedidoDeMapeamento | PedidoDeResposta;
+
+function pedeResposta(r: RespostaDaAnalise): r is PedidoDeResposta {
+  return (r as PedidoDeResposta).precisaResposta === true;
+}
 
 function pedeMapeamento(r: RespostaDaAnalise): r is PedidoDeMapeamento {
   return (r as PedidoDeMapeamento).precisaMapeamento === true;
@@ -205,11 +228,13 @@ export default function UploadPage() {
   const [sessaoExpirada, setSessaoExpirada] = useState(false);
   const [arrastando, setArrastando] = useState(false);
   const [pedido, setPedido] = useState<PedidoDeMapeamento | null>(null);
+  const [perguntas, setPerguntas] = useState<PedidoDeResposta | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function handleFileSelect(selectedFile: File) {
     setResult(null);
     setPedido(null);
+    setPerguntas(null);
     setConfirmResult(null);
     setError('');
     setSessaoExpirada(false);
@@ -245,7 +270,7 @@ export default function UploadPage() {
   }
 
   /** Envia o arquivo para análise; com `mapeamento`, as colunas são as escolhidas na tela. */
-  async function analisar(mapeamento?: Mapeamento) {
+  async function analisar(mapeamento?: Mapeamento | null, respostas?: Respostas) {
     if (!file) return;
     setLoading(true);
     setError('');
@@ -255,6 +280,7 @@ export default function UploadPage() {
     const formData = new FormData();
     formData.append('file', file);
     if (mapeamento) formData.append('mapeamento', JSON.stringify(mapeamento));
+    if (respostas) formData.append('respostas', JSON.stringify(respostas));
 
     // Antes: `await res.json()` sem tratamento. Sem sessão, a resposta é um
     // 404 em texto puro (ver lib/resposta-http.ts), o parse lançava e o botão
@@ -263,13 +289,11 @@ export default function UploadPage() {
     const leitura = await chamarApi<RespostaDaAnalise>('/api/upload-csv', { method: 'POST', body: formData });
 
     if (leitura.tipo === 'ok') {
-      if (pedeMapeamento(leitura.dados)) {
-        setResult(null);
-        setPedido(leitura.dados);
-      } else {
-        setPedido(null);
-        setResult(leitura.dados);
-      }
+      const dados = leitura.dados;
+      const proximo = pedeMapeamento(dados) ? 'colunas' : pedeResposta(dados) ? 'perguntas' : 'previa';
+      setPedido(proximo === 'colunas' ? (dados as PedidoDeMapeamento) : null);
+      setPerguntas(proximo === 'perguntas' ? (dados as PedidoDeResposta) : null);
+      setResult(proximo === 'previa' ? (dados as PreviewResult) : null);
     } else {
       setError(mensagemDeFalha(leitura, 'Não foi possível analisar o arquivo.'));
       setSessaoExpirada(leitura.tipo === 'sessao_expirada');
@@ -316,6 +340,8 @@ export default function UploadPage() {
       amostras: result.amostras,
       sugestao: result.mapeamento,
       faltando: [],
+      disputas: {},
+      semCabecalho: false,
     });
     setResult(null);
     setError('');
@@ -324,6 +350,7 @@ export default function UploadPage() {
   function reiniciar() {
     setResult(null);
     setPedido(null);
+    setPerguntas(null);
     setConfirmResult(null);
     setError('');
     setSessaoExpirada(false);
@@ -341,6 +368,15 @@ export default function UploadPage() {
 
       {confirmResult ? (
         <RelatorioFinal result={confirmResult} onNovo={reiniciar} />
+      ) : perguntas ? (
+        <PerguntasDaPrevia
+          situacoes={perguntas.situacoes}
+          dataAmbigua={perguntas.dataAmbigua}
+          analisando={loading}
+          erro={error && <AvisoDeFalha erro={error} sessaoExpirada={sessaoExpirada} />}
+          onResponder={(r) => analisar(perguntas.mapeamento, r)}
+          onCancelar={reiniciar}
+        />
       ) : pedido ? (
         <FormMapeamento
           pedido={pedido}
@@ -498,6 +534,7 @@ function Previa({
 }) {
   const [todasIgnoradas, setTodasIgnoradas] = useState(false);
   const totalIgnoradas = result.linhasIgnoradas.length;
+  const valorIgnorado = result.linhasIgnoradas.reduce((s, l) => s + (l.valor ?? 0), 0);
   const temProblemas = totalIgnoradas > 0 || result.duplicatas > 0;
   const amostra = result.amostra.slice(0, LINHAS_NA_AMOSTRA);
   const ignoradasVisiveis = todasIgnoradas
@@ -522,9 +559,31 @@ function Previa({
           rotulo="Ignoradas"
           valor={totalIgnoradas}
           tom={totalIgnoradas > 0 ? 'risco' : 'neutro'}
-          nota="linhas com problema"
+          nota={valorIgnorado > 0 ? `${moeda(valorIgnorado)} sem cobrar` : 'linhas com problema'}
         />
       </div>
+
+      {result.acentosPerdidos && (
+        <Aviso tom="atencao" titulo="Há letras ilegíveis neste arquivo">
+          Os acentos aparecem como � e já vieram assim. Os nomes iriam errados na mensagem: exporte o arquivo de novo do
+          sistema de origem antes de confirmar.
+        </Aviso>
+      )}
+
+      {result.fora.length > 0 && (
+        <Painel id="ja-resolvidos" titulo="Não serão cobrados" complemento="pela situação que está na planilha">
+          <ul className="divide-y divide-borda">
+            {result.fora.map((f) => (
+              <li key={f.motivo} className="px-4 py-2.5 flex items-baseline justify-between gap-4 text-corpo text-texto">
+                <span className="min-w-0 break-words">
+                  {f.motivo} <span className="text-texto-suave">· {plural(f.quantidade, 'título', 'títulos')}</span>
+                </span>
+                {f.valor > 0 && <span className="numero shrink-0 text-texto-suave">{moeda(f.valor)}</span>}
+              </li>
+            ))}
+          </ul>
+        </Painel>
+      )}
 
       {result.fusoes.length > 0 && <AvisoDeFusao fusoes={result.fusoes} />}
 
@@ -644,6 +703,21 @@ function Previa({
         </>
       )}
 
+      {result.count > amostra.length && (
+        <Painel id="maiores" titulo="Maiores valores" complemento="confira se algum está alto demais">
+          <ul className="divide-y divide-borda">
+            {result.maioresValores.map((l) => (
+              <li key={l.linha} className="px-4 py-2.5 flex items-baseline justify-between gap-4 text-corpo text-texto">
+                <span className="min-w-0 truncate">
+                  <span className="numero text-texto-suave">Linha {l.linha}</span> — {l.nome}
+                </span>
+                <span className="numero shrink-0">{moeda(l.valor)}</span>
+              </li>
+            ))}
+          </ul>
+        </Painel>
+      )}
+
       {temProblemas && (
         <Painel id="fora" titulo="Fora desta importação" complemento="corrija no arquivo original se quiser incluí-las">
           {result.duplicatas > 0 && (
@@ -662,6 +736,7 @@ function Previa({
                   <p className="text-corpo text-texto">
                     <span className="numero text-texto-suave">Linha {item.linha}</span>
                     {item.nome ? ` — ${item.nome}` : ''}
+                    {item.valor !== null && <span className="numero text-texto-suave"> · {moeda(item.valor)}</span>}
                   </p>
                   <p className="text-legenda text-risco-700 mt-0.5">{item.motivo}</p>
                 </li>
@@ -768,6 +843,7 @@ function FormMapeamento({
   // A mesma regra de lib/mapeamento.ts::validarMapeamento, adiantada para a
   // tela não mandar uma escolha que o servidor vai recusar. Quem decide
   // continua sendo o servidor.
+  const emDisputa = CAMPOS.filter((c) => pedido.disputas[c]);
   const contagem = new Map<string, number>();
   for (const c of CAMPOS) if (escolha[c]) contagem.set(escolha[c], (contagem.get(escolha[c]) ?? 0) + 1);
   const repetida = (c: Campo) => !!escolha[c] && (contagem.get(escolha[c]) ?? 0) > 1;
@@ -775,7 +851,22 @@ function FormMapeamento({
 
   return (
     <div className="space-y-4">
-      {pedido.faltando.length > 0 && (
+      {pedido.semCabecalho && (
+        <Aviso tom="atencao" titulo="A planilha não tem os nomes das colunas">
+          A primeira linha já é um título, e ela será importada como os outros. Diga o que cada coluna contém.
+        </Aviso>
+      )}
+      {emDisputa.length > 0 && (
+        <Aviso tom="atencao" titulo="Há mais de uma coluna possível">
+          {emDisputa.map((c) => (
+            <p key={c}>
+              {ROTULO_DO_CAMPO[c]}: {pedido.disputas[c]?.map((h) => `“${h}”`).join(' ou ')}. Os números diferem entre
+              elas, então confira os exemplos antes de escolher.
+            </p>
+          ))}
+        </Aviso>
+      )}
+      {!pedido.semCabecalho && pedido.faltando.some((c) => !pedido.disputas[c]) && (
         <Aviso tom="atencao" titulo="Diga qual coluna é qual">
           O sistema não reconheceu {pedido.faltando.length === CAMPOS.length ? 'as colunas' : 'todas as colunas'}{' '}
           deste arquivo. Escolha abaixo; a escolha fica guardada e o próximo arquivo com estas mesmas colunas já
@@ -817,7 +908,9 @@ function FormMapeamento({
                       <option value="">Escolha uma coluna…</option>
                       {pedido.colunasDoArquivo.map((h) => (
                         <option key={h} value={h}>
-                          {h}
+                          {pedido.disputas[campo]?.includes(h) && pedido.amostras[h]?.length
+                            ? `${h} (ex.: ${pedido.amostras[h].join(' · ')})`
+                            : h}
                         </option>
                       ))}
                     </select>
