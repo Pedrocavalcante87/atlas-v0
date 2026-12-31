@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 387 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 496 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 387 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 496 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -216,6 +216,20 @@ importação **confirmada**, a escolha fica guardada: o próximo arquivo com o m
 colunas (a ordem não importa) já chega reconhecido, e a prévia diz "como você escolheu da última
 vez". Na prévia, **"Alterar colunas"** volta para essa escolha a qualquer momento.
 
+**Se duas colunas servem para o mesmo campo, ele também pergunta.** "Valor" e "Saldo" com números
+diferentes, ou "Data" e "Vencimento" com dias diferentes: cobrar pela coluna errada é cobrar o valor
+errado, então a escolha é sua. Se as duas dizem a mesma coisa em todas as linhas, não há pergunta.
+
+**Título pago ou cancelado na planilha não entra.** O Atlas lê colunas como Situação, Status, Pago?,
+Valor pago e Data de pagamento, e a prévia mostra quantos ficaram fora. Um texto que ele não conhece
+("falta 350") vira pergunta: ainda deve, ou fica fora?
+
+**Arquivo aceito:** CSV em UTF-8 ou no formato do Excel brasileiro (Windows-1252). Excel (`.xlsx`) e
+planilha com título acima dos nomes das colunas não são lidos: o Atlas diz o que fazer, sem importar
+nada. O mesmo vale para aspas que não fecham, com o número da linha.
+
+**Maiores valores.** A prévia lista os cinco maiores, onde um erro de vírgula aparece primeiro.
+
 **Telefone que junta nomes diferentes aparece na prévia.** O telefone identifica o cliente: duas
 linhas com o mesmo número e nomes diferentes viram um cliente só, com o último nome do arquivo, e
 recebem uma cobrança só. Isso pode estar certo (a mesma pessoa escrita de dois jeitos) ou não (duas
@@ -244,6 +258,8 @@ de espaços não conta.
 > Isso é deliberado. Antes o sistema assumia decimal e gravava **R$ 1,50 no lugar de R$ 1.500**,
 > sem avisar. Uma cobrança recusada e visível é melhor que uma cobrança errada e silenciosa.
 >
+> O espelho, `1,500`, é recusado do mesmo jeito quando a coluna não prova o padrão.
+>
 > **A coluna inteira desempata.** Se outra célula da mesma coluna prova o padrão brasileiro
 > (`2.350,90`, `1.234.567`), `1.500` é lido como mil e quinhentos. Se a coluna usa ponto como
 > decimal (`2850.00`), `1.500` continua recusado — R$ 1,50 escrito com três casas não é como se
@@ -265,8 +281,7 @@ de espaços não conta.
 > primeiro (`10/25/2026`), a coluna inteira é lida como MM/DD/AAAA e `03/04/2026` vira 4 de março.
 > Se alguma só faz sentido com o dia primeiro (`25/10/2026`), é DD/MM. Se há as duas, as datas
 > ambíguas são recusadas. **Se nenhuma data da coluna prova a ordem** — todas com dia e mês até 12
-> —, vale o dia primeiro, e a prévia avisa que foi por padrão. Esse é o caso que ainda exige olhar
-> a tela antes de confirmar.
+> —, a prévia pergunta que dia é uma das datas do arquivo antes de continuar.
 
 **Outras regras de validação de linha:** nome não pode estar em branco; telefone precisa ter a forma de
 número brasileiro (DDD de 2 dígitos + 8 dígitos de fixo ou 9 de celular começando em 9, com ou sem
@@ -510,7 +525,7 @@ banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 387 casos em 18 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 496 casos em 20 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -647,7 +662,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 18 arquivos, 387 casos — deve passar em ~2s
+npm run test        # 20 arquivos, 496 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -657,7 +672,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  387 passed (387)
+      Tests  496 passed (496)
 ```
 
 ### 1. Testes automatizados
@@ -668,7 +683,9 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 
 | Arquivo | Casos | O que garante |
 |---|---|---|
-| `src/lib/csv-import.test.ts` | 112 | Normalização de valor, data e telefone; **formato decidido pela coluna**; reconhecimento de colunas por alias; recusa de valor ambíguo; validação de linha; **paridade entre prévia e confirmação** (nada aprovado na prévia pode ser recusado na gravação); deduplicação e plano de importação |
+| `src/lib/csv-import.test.ts` | 120 | Normalização de valor, data e telefone; **formato decidido pela coluna**; reconhecimento de colunas por alias; recusa de valor ambíguo; validação de linha; **paridade entre prévia e confirmação** (nada aprovado na prévia pode ser recusado na gravação); deduplicação e plano de importação |
+| `src/lib/leitura-planilha.test.ts` | 79 | 63 planilhas bagunçadas (codificação, aspas, colunas em disputa, situação, valor, data, telefone): cada linha é lida certo, recusada com motivo ou vira pergunta |
+| `src/lib/situacao.test.ts` | 30 | O título ainda é devido? Pago, cancelado, parcial, saldo, data de pagamento e texto desconhecido |
 | `src/lib/linha-do-tempo.test.ts` | 25 | "De onde veio isto": origem com arquivo, linha, mapeamento e leitura; linha original; envio com a fotografia do momento; link que aponta para outro número; lacunas ditas como lacunas, nunca preenchidas; falha de leitura que não vira "sem origem" |
 | `src/lib/fotografia.test.ts` | 5 | O que o envio grava: destino, cálculo do momento, mesma categoria da fila, versão da regra; leitura do número de um link `wa.me` |
 | `src/lib/prioridade.test.ts` | 38 | Dias de atraso, categorização, score, agrupamento por cliente e o ciclo de vida (`estaNaFilaHoje`): quando promessa e silêncio devolvem o título à fila |
@@ -678,7 +695,7 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 | `src/lib/format.test.ts` | 15 | Formatação de exibição: plural, telefone, datas sem passar por fuso, `timestamp` do banco lido como UTC, rótulo de vencimento |
 | `src/lib/mapeamento.test.ts` | 17 | Mapeamento de colunas: assinatura do cabeçalho (ordem não importa, coluna a mais importa), mapeamento escolhido na tela (coluna inexistente, campo faltando, a mesma coluna para dois campos), exemplos por coluna e telefones que juntam nomes diferentes |
 | `src/lib/desfazer-importacao.test.ts` | 13 | Desfazer importação: o que sai (só aberto sem histórico) e o que fica (pago, com cobrança registrada), com o valor; quais estados podem ser desfeitos; relatório da função do banco lido sem inventar número; banco sem a migration-04 |
-| `src/lib/lote-importacao.test.ts` | 11 | Lote de importação: id válido, prazo da prévia, por que um lote não pode ser confirmado (já confirmado, em andamento, expirado) e reconhecer banco sem a migration-03 |
+| `src/lib/lote-importacao.test.ts` | 13 | Lote de importação: id válido, prazo da prévia, por que um lote não pode ser confirmado (já confirmado, em andamento, expirado) e reconhecer banco sem a migration-03 |
 | `src/lib/importacao.test.ts` | 14 | Gravação do lote: caminho normal, conflito de unicidade (duas importações simultâneas) e falhas que não são conflito |
 | `src/lib/fuso.test.ts` | 19 | Que dia é hoje na empresa com o servidor em UTC, Brasília ou Tóquio, perto da meia-noite; "vence hoje" e "vence amanhã" na mensagem; fuso inválido recusado |
 | `src/lib/contato.test.ts` | 13 | Último contato por cliente, o rótulo "hoje às 10:32" / "há 3 dias" e o de retorno à fila (promessa para hoje não é "vencida") |
@@ -932,7 +949,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 387/387 |
+| 1 | Suíte automatizada verde | `npm run test` → 496/496 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -989,6 +1006,9 @@ src/
 │   ├── prioridade.ts          # Priorização, agrupamento e ciclo de vida (estaNaFilaHoje)
 │   ├── recuperacao.ts         # Apuração da receita recuperada
 │   ├── csv-import.ts          # Aliases de coluna, normalização, validação e plano de importação
+│   ├── arquivo-csv.ts         # Bytes → grade de células, ou o motivo de não abrir
+│   ├── situacao.ts            # O título ainda é devido? (situação, pagamento, saldo)
+│   ├── leitura-planilha.ts    # Grade → lidas, ignoradas, fora ou perguntas
 │   ├── importacao.ts          # Gravação do lote de títulos (trata conflito de duplicidade)
 │   ├── credenciais.ts         # Credencial do ambiente e derivação do segredo de sessão
 │   ├── sessao.ts              # Valor de cookie assinado (HMAC) com expiração verificada

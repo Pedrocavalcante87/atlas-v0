@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 387 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 496 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,11 +234,13 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 387 casos, todos em src/lib/
+npm run test    # vitest — 496 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 387 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 496 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
+`arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
+nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
 escolhido, assinatura do cabeçalho, telefones que juntam nomes), `desfazer-importacao.ts` (o que sai
@@ -286,6 +288,9 @@ src/
 │   ├── prioridade.ts   # domínio puro: urgência, score, fila do dia, agrupamento
 │   ├── templates.ts    # domínio puro: texto das mensagens
 │   ├── csv-import.ts   # domínio puro: parsing, validação, planejamento do lote
+│   ├── arquivo-csv.ts  # domínio puro: bytes → grade de células, ou o motivo de não abrir
+│   ├── situacao.ts     # domínio puro: o título ainda é devido? (colunas de situação e pagamento)
+│   ├── leitura-planilha.ts # domínio puro: grade → linhas lidas, ignoradas, fora ou perguntas
 │   ├── format.ts       # exibição pura: moeda, plural, datas, `instanteDoBanco`, rótulo de vencimento
 │   ├── fuso.ts         # domínio puro: que dia é hoje na empresa (NEXT_PUBLIC_APP_FUSO), conta de dias
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
@@ -478,8 +483,10 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   `1.234.567`), `"1.500"` vira 1500 nas linhas daquele arquivo. A prova de ponto **decimal**
   (`2850.00`) **não** destrava a leitura de R$ 1,50 — três casas decimais não é dinheiro, e o caso
   real é ERP que exporta `2850.00` cru com uma célula digitada à mão como `1.500`. Simétrico: numa
-  coluna provada BR, `"1,500"` (que a regra fixa lê como 1500) é recusado. Coluna com prova nos
-  dois sentidos não decide nada. Quem transforma a recusa em mensagem acionável é
+  coluna provada BR, `"1,500"` é recusado. **Sem prova, `"1,500"` também é recusado** (desde
+  2026-12-31; antes uma regra fixa lia 1500): é o mesmo caso visto do outro lado. O texto inteiro
+  precisa ter forma de dinheiro: `1500,0000`, `150,00 D` e `1 500,00` já viraram 15.000.000, 15.000
+  e 1 por remoção de caracteres. Coluna com prova nos dois sentidos não decide nada. Quem transforma a recusa em mensagem acionável é
   `motivoValorRecusado(raw, perfil)`. Casos com leitura única continuam aceitos: `1.234.567` =
   milhar, `1500.00` = decimal.
 - **Data impossível é recusada no parse, não adiante.** `normalizarData` valida mês 1–12 e dia
@@ -488,8 +495,27 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   no futuro"). **Ordem dia/mês é decidida pela coluna** (`perfilarColunaData`, desde
   2026-12-08): se alguma data da coluna tem o segundo número acima de 12 (`10/25/2026`), a coluna
   é MM/DD e `03/04/2026` vira 4 de março; se tem o primeiro acima de 12, é DD/MM; se tem os dois,
-  as células ambíguas são recusadas. **Sem prova, segue DD/MM, como sempre** — esse é o caso
-  irredutível que resta, e a prévia diz isso na tela.
+  as células ambíguas são recusadas. **Sem prova, a prévia pergunta** (desde 2026-12-31; antes seguia
+  DD/MM calada). Dia que não existe no mês (31/11) recusa só a linha dele.
+- **Planilha com duas leituras vira pergunta ou recusa, nunca palpite** (desde 2026-12-31,
+  `lib/leitura-planilha.ts`). Toda linha termina em um de quatro lugares, e a prévia mostra os
+  quatro: lida, ignorada com motivo (e o valor, quando legível), fora pela situação, ou à espera de
+  resposta. O que vira pergunta:
+  - **Coluna em disputa** ("Valor" e "Saldo", "Data" e "Vencto"): só quando os números ou as datas
+    diferem em alguma linha. Volta como `precisaMapeamento` com `disputas`.
+  - **Situação desconhecida** ("falta 350", pagamento parcial sem coluna de saldo): `precisaResposta`.
+    Pago, cancelado, estornado e afins ficam fora sem perguntar, e a prévia diz quantos
+    (`lib/situacao.ts`). A resposta é lembrada junto do mapeamento, no lote confirmado.
+  - **Ordem dia/mês sem prova** na coluna, quando ela muda o dia: também `precisaResposta`. Esta
+    **não** é lembrada: o próximo arquivo pode ter outra ordem.
+- **Mapeamento lembrado de antes de `leitura.versao` 2 não dispensa a pergunta de disputa**, porque
+  foi confirmado sem ela. Mudou o que a prévia pergunta? Incremente `VERSAO_DA_LEITURA`.
+- **O arquivo é aberto por `lib/arquivo-csv.ts`, que recusa o que não entende.** UTF-8 ou
+  Windows-1252 (o CSV do Excel brasileiro); xlsx, xls e UTF-16 respondem como salvar em CSV. Aspas
+  que não fecham e título acima do cabeçalho param o arquivo inteiro e dizem a linha: antes, uma
+  aspa aberta engolia as linhas seguintes em silêncio. `linha` é a linha física do arquivo, a que a
+  pessoa vê no Excel; não a recalcule pelo índice. Encontrar sozinho o cabeçalho abaixo de um
+  título, ler xlsx e juntar DDD de outra coluna **não foi feito** (PLANEJAMENTO.md §14).
 - **O formato de valor e de data é decidido uma vez por arquivo, na prévia**, e a decisão vai na
   resposta (`leituraDetectada`) e na tela antes de confirmar. A confirmação não reparseia: recebe
   linhas já normalizadas, então não há como prévia e gravação lerem o mesmo texto de jeitos
@@ -590,6 +616,7 @@ Cada um está garantido por mecanismo, não por disciplina de quem escreve o có
 | Leitura de lista é completa ou é erro — nunca truncada em silêncio | `lerPaginado` por cursor, `T extends { id: string }` |
 | No máximo um título **não pago** por (cliente, valor, vencimento) | `idx_titulos_nao_pago_unico` no Postgres (migration-07; até ela rodar, o banco garante só para `aberto`) |
 | Título já pago não volta à fila por reimportação sem escolha da pessoa | `planejarImportacao` separa `jaPagas`; só entra linha em `linhasAutorizadas` |
+| Título que a planilha diz pago ou cancelado não entra na fila; situação que o Atlas não entende não é adivinhada | `situacaoDaLinha` em `interpretar`, antes de montar o lote; o desconhecido vira pergunta |
 | Reimportar o mesmo arquivo não duplica cobrança | Índice único + tratamento de 23505 como duplicata |
 | Prévia nunca aprova linha que a gravação vá recusar | `validarLinhaRecebida` chamada nas duas pontas |
 | Prévia e confirmação contam duplicata igual | `planejarImportacao` chamada nas duas pontas |

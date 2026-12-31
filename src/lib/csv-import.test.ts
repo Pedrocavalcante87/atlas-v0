@@ -52,8 +52,9 @@ describe('normalizarValor', () => {
     expect(normalizarValor('$ 1,500.00')).toBe(1500);
   });
 
-  it('trata milhar sem decimal (vírgula com 3+ dígitos depois) como separador de milhar', () => {
-    expect(normalizarValor('1,500')).toBe(1500);
+  it('vírgula com três dígitos é ambígua sozinha; só a coluna US a torna milhar', () => {
+    expect(normalizarValor('1,500')).toBeNaN();
+    expect(normalizarValor('1,500', 'us')).toBe(1500);
   });
 
   // Dois ou mais pontos não têm leitura alternativa: não existe número com duas
@@ -111,7 +112,7 @@ describe('motivoValorRecusado', () => {
 
   it('cai no motivo genérico para lixo', () => {
     expect(motivoValorRecusado('abc')).toContain('Valor inválido');
-    expect(motivoValorRecusado('')).toContain('Valor inválido');
+    expect(motivoValorRecusado('')).toContain('Valor em branco');
   });
 });
 
@@ -800,7 +801,7 @@ describe('normalizarValor com a convenção da coluna', () => {
   it('coluna BR recusa "1,500" em vez de gravar mil vezes o valor', () => {
     expect(normalizarValor('1,500', 'br')).toBeNaN();
     expect(normalizarValor('1,500', 'us')).toBe(1500);
-    expect(normalizarValor('1,500', null)).toBe(1500);
+    expect(normalizarValor('1,500', null)).toBeNaN();
   });
 
   it('o motivo diz o que a coluna provou', () => {

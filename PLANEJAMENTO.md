@@ -261,6 +261,9 @@ disparam não foi medido. A Fase 0 responde.
 > | mês primeiro (`04/25`) | — | — | **4 de março** |
 > | os dois sentidos | recusa, com motivo "a coluna mistura" | 1500 (regra fixa) | **recusa** |
 >
+> **Revisto em 2026-12-31**: sem prova na coluna, `"1,500"` passou a ser recusado (a regra fixa saiu)
+> e `03/04/2026` passou a ser perguntado na prévia. Ver §14, "Leitura de planilhas bagunçadas".
+>
 > **Assimetria deliberada no valor**: a prova de ponto decimal não destrava R$ 1,50 para
 > `"1.500"`. Três casas decimais não é como se escreve dinheiro, e o cenário plausível é o
 > inverso — ERP exportando `2850.00` cru e uma célula digitada à mão como `1.500` querendo dizer
@@ -846,6 +849,19 @@ e aprovado no mesmo dia ("faça o que você recomenda").
   exige guardar o número do documento em `titulos` e incluí-lo no índice único.
 - **[ABERTO]** Onde publicar a instância; qual empresa; região do banco (LGPD, transferência
   internacional); as três faixas de "recuperado" propostas para a §12.8.
+
+### Leitura de planilhas bagunçadas — 2026-12-31
+
+- **[FATO]** Medido com 63 planilhas fictícias pela rota real, antes da correção: 20 lidas errado ou
+  com linha perdida sem aviso, 18 com aviso, 10 sem saída, 15 certas. O pior caso foi título pago ou
+  cancelado importado como em aberto: 4.001 linhas, R$ 1.549.834,53, numa exportação fictícia de
+  loja de móveis.
+- **[DECISÃO]** Etapa 1, "nunca ler errado calado", autorizada pelo usuário e **feita em 2026-12-31**
+  (`lib/arquivo-csv.ts`, `lib/situacao.ts`, `lib/leitura-planilha.ts`): regras fixas, sem IA, sem
+  migration e sem formato novo. **[FATO]** As mesmas 63, depois: nenhuma lida errado sem aviso.
+  Limite da medição: arquivos inventados, não de cliente.
+- **[ABERTO]** Etapa 2, ler mais formatos (cabeçalho abaixo de um título, data com hora ou ano de
+  dois dígitos, DDD em coluna separada, xlsx). Não autorizada; escolher com arquivos reais.
 
 ### Critério de entrada da Etapa 2
 

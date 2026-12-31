@@ -160,7 +160,7 @@ export function lerLeituraDoLote(leitura: unknown): LeituraDoLote {
   const d = leitura.data;
   const data: PerfilDeData | null =
     ehObjeto(d) && (d.ordem === 'dmy' || d.ordem === 'mdy' || d.ordem === 'indefinida') && typeof d.provada === 'boolean'
-      ? { ordem: d.ordem, provada: d.provada }
+      ? { ordem: d.ordem, provada: d.provada, ...(d.informada === true ? { informada: true } : {}) }
       : null;
 
   const provas = ehObjeto(leitura.provas)

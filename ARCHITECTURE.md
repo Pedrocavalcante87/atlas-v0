@@ -78,7 +78,7 @@ está fora", e paginação. Existe porque a alternativa (repetir `if (error)` em
 justamente o que falhou: `?? 0` espalhado por `/api/dados` transformava apagão em R$ 0,00.
 
 **Onde há teste automatizado**: `prioridade.test.ts`, `csv-import.test.ts`, `recuperacao.test.ts`,
-`supabase-io.test.ts`, `importacao.test.ts`, `sessao.test.ts`, `rate-limit.test.ts`, `credenciais.test.ts`,
+`leitura-planilha.test.ts`, `situacao.test.ts`, `supabase-io.test.ts`, `importacao.test.ts`, `sessao.test.ts`, `rate-limit.test.ts`, `credenciais.test.ts`,
 `resposta-http.test.ts`.
 `format.test.ts`, `contato.test.ts`. `lib/templates.ts` **não tem** testes. Nenhuma rota,
 Server Action ou componente React tem cobertura — a verificação deles é manual (`npm run dev`) ou
@@ -94,7 +94,8 @@ app/page.tsx ──▶ lib/prioridade.ts ──▶ lib/templates.ts ──▶ ty
      │                └──▶ FilaCobranca.tsx ──▶ ClienteLinha.tsx ──▶ actions/index.ts
      └──▶ lib/supabase-io.ts ──▶ lib/supabase.ts
 
-upload/page.tsx ──▶ api/upload-csv (fetch) ──▶ lib/csv-import.ts + lib/prioridade.ts
+upload/page.tsx ──▶ api/upload-csv (fetch) ──▶ lib/arquivo-csv.ts + lib/leitura-planilha.ts
+                 │                              (──▶ lib/situacao.ts, lib/csv-import.ts) + lib/prioridade.ts
                  │                          └─▶ lib/supabase-io.ts ──▶ lib/supabase.ts
                  └─▶ api/upload-csv/confirmar (fetch) ──▶ lib/csv-import.ts
                                                        ├─▶ lib/importacao.ts  (I/O injetado)
@@ -177,10 +178,15 @@ Não há cache de aplicação — cada carregamento da home é uma query nova ao
 ```
 Passo 1 — prévia (nada entra em clientes nem em titulos):
   upload/page.tsx --POST--> /api/upload-csv
-    → parse (PapaParse) → decide as colunas: `mapeamento` do formulário (escolhido na tela)
+    → abre o arquivo (lib/arquivo-csv.ts): codificação, separador, aspas, cabeçalho — não abriu
+      → 400 com a linha e o que fazer
+    → interpreta (lib/leitura-planilha.ts::interpretar), que decide as colunas: `mapeamento` do formulário (escolhido na tela)
       > o do último lote 'confirmada' com a mesma assinatura de cabeçalho > aliases
       — nenhum completo → 200 { precisaMapeamento, colunasDoArquivo, amostras, sugestao,
-        faltando } e PARA aqui, sem gravar nada (lib/mapeamento.ts)
+        faltando, disputas } e PARA aqui, sem gravar nada. Duas colunas para o mesmo campo que
+        discordam em alguma linha também param (`disputas`), mesmo com todos os campos achados
+    → situação da linha (lib/situacao.ts): paga ou cancelada fica em `fora`; desconhecida, ou ordem
+      dia/mês sem prova → 200 { precisaResposta } e PARA; a tela reenvia o arquivo com `respostas`
     → perfila a coluna de valor e a de vencimento (convenção numérica, ordem dia/mês)
     → normaliza valor/data/telefone com a decisão da coluna
     → valida linha a linha → checa duplicata (query só de leitura)
@@ -191,7 +197,8 @@ Passo 1 — prévia (nada entra em clientes nem em titulos):
     → separa `jaPagas` (igual a um título pago): vai para o lote, fora de `count` e dos totais
     → responde JSON com `importacaoId` + `jaPagas` + `amostra` (8 linhas) + relatório (breakdown, colunas
       detectadas, `leituraDetectada`, `origemMapeamento`, `mapeamento`, `fusoes`, erros); a
-      `leitura` do lote guarda também `assinatura` e `origem` — é dela que sai a memória
+      `leitura` do lote guarda também `assinatura`, `origem`, `versao` e `respostas.situacoes` — é
+      dela que sai a memória. Vão ainda `fora`, `maioresValores` e `acentosPerdidos`
 
 Passo 2 — confirmação (grava no banco, EM LOTE):
   upload/page.tsx --POST--> /api/upload-csv/confirmar
@@ -357,7 +364,10 @@ tem aviso próprio, com "Entrar de novo" em vez de "Tentar de novo".
 | Reconhecimento de colunas do CSV (aliases) | `lib/csv-import.ts::COLUMN_ALIASES` | Só a prévia usa — a confirmação lê linhas já normalizadas do lote. Último recurso: vem depois da escolha da tela e da memória |
 | O que desfazer tira e preserva, relatório da função | `lib/desfazer-importacao.ts` | Domínio puro, testado. A regra executada de verdade mora em `desfazer_importacao` (migration-04); a prévia aqui só informa a confirmação |
 | Mapeamento escolhido e lembrado, telefones que juntam nomes | `lib/mapeamento.ts` | Domínio puro, testado. A memória é `importacoes.leitura` dos lotes confirmados, sem tabela própria |
-| Normalização de valor/data/telefone do CSV | `lib/csv-import.ts` | Módulo de domínio sem I/O, testado (`csv-import.test.ts`). Recusa o **impossível** (mês 25, dia 32) e resolve o **inequívoco** (`1.234.567` = milhar; `55` inicial só é DDI se o número tiver 12–13 dígitos). O **ambíguo** (`"1.500"`, `03/04/2026`) é decidido pela **coluna** (`perfilarColunaValor`, `perfilarColunaData`) quando ela tem prova; sem prova, valor ambíguo é recusado com motivo e data segue DD/MM — ver PLANEJAMENTO.md §5.3 |
+| Normalização de valor/data/telefone do CSV | `lib/csv-import.ts` | Módulo de domínio sem I/O, testado (`csv-import.test.ts`). Recusa o **impossível** (mês 25, dia 32) e resolve o **inequívoco** (`1.234.567` = milhar; `55` inicial só é DDI se o número tiver 12–13 dígitos). O **ambíguo** (`"1.500"`, `03/04/2026`) é decidido pela **coluna** (`perfilarColunaValor`, `perfilarColunaData`) quando ela tem prova; sem prova, valor ambíguo é recusado com motivo e data vira pergunta — ver PLANEJAMENTO.md §5.3 |
+| Abrir o arquivo (codificação, aspas, cabeçalho) | `lib/arquivo-csv.ts` | Domínio puro. Recusa o arquivo inteiro com motivo; `linha` é a linha física |
+| O título da planilha ainda é devido? | `lib/situacao.ts` | Domínio puro, testado. Pago e cancelado ficam fora; desconhecido vira pergunta |
+| Destino de cada linha e o que se pergunta | `lib/leitura-planilha.ts::interpretar` | Domínio puro, testado com 63 planilhas. `VERSAO_DA_LEITURA` invalida memória confirmada sem as perguntas atuais |
 | Revalidação estrutural de linha recebida | `lib/csv-import.ts::validarLinhaRecebida` | Usada por `confirmar/route.ts` antes de gravar — não existia antes |
 | Regra de duplicata na importação | `lib/csv-import.ts::planejarImportacao` (decisão) **+** `idx_titulos_nao_pago_unico` no Postgres (garantia) | Uma implementação só, chamada pela prévia e pela confirmação. A garantia real é do banco — a checagem em memória serve para relatar e evitar ida desnecessária |
 | "Valor vencido" nas estatísticas administrativas | `api/dados/route.ts` (via `calcularDiasAtraso`) | Reaproveita a fonte oficial — antes comparava strings ISO com lógica própria |
@@ -581,9 +591,9 @@ deles.
 
 - Sem camada de repositório: mudar um nome de coluna ou tabela exige busca manual em todos os
   arquivos que chamam `lib/supabase.ts`. Decisão consciente, não um descuido — ver §12.
-- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **280 casos**, todos
+- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **496 casos**, todos
   em `src/lib/`. Cobrem score e categorização (`prioridade`), parsing e planejamento do lote
-  (`csv-import`), apuração (`recuperacao`), classificação de falha e paginação por cursor
+  (`csv-import`), leitura de planilha bagunçada (`leitura-planilha`, `situacao`), apuração (`recuperacao`), classificação de falha e paginação por cursor
   (`supabase-io`), a máquina de estados de conflito (`importacao`), a assinatura/expiração do
   cookie de sessão (`sessao`), a leitura de resposta de API no navegador (`resposta-http`), a
   formatação de exibição (`format`, inclusive o `timestamp` sem fuso) e o último contato
