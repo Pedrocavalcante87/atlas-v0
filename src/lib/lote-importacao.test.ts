@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   idDoLote,
+  linhasAutorizadas,
   limiteDaPrevia,
   motivoLoteIndisponivel,
   paraLinhaRecebida,
@@ -23,6 +24,19 @@ describe('idDoLote', () => {
     expect(idDoLote({ importacaoId: "x' or 1=1" })).toBeNull();
     expect(idDoLote(null)).toBeNull();
     expect(idDoLote('3f2b6c1e-8a4d-4e2f-9b1a-0c5d7e9f1a2b')).toBeNull();
+  });
+});
+
+describe('linhasAutorizadas', () => {
+  it('ausente é nenhuma, e a lista vira conjunto', () => {
+    expect(linhasAutorizadas({ importacaoId: 'x' })).toEqual(new Set());
+    expect(linhasAutorizadas({ linhasAutorizadas: [2, 7, 2] })).toEqual(new Set([2, 7]));
+  });
+
+  it('formato errado é recusado, nunca lido como "nenhuma"', () => {
+    for (const ruim of [null, 'todas', [2.5], ['2'], [0], { 2: true }]) {
+      expect(linhasAutorizadas({ linhasAutorizadas: ruim })).toBeNull();
+    }
   });
 });
 

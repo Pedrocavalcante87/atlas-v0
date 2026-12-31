@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 377 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 387 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 377 casos, todos em src/lib/
+npm run test    # vitest — 387 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 377 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 387 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
 `importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
@@ -315,7 +315,8 @@ supabase/
 ├── migration-03-lote-de-importacao.sql   # lote de importação + origem do título (banco existente)
 ├── migration-04-desfazer-importacao.sql  # função desfazer_importacao + status 'desfeita' (banco existente)
 ├── migration-05-trilha-de-auditoria.sql  # fotografia do envio, linha original, hora do resultado (banco existente)
-└── migration-06-trilha-imutavel.sql      # interacoes somente inserção, lote/linha confirmados não se apagam
+├── migration-06-trilha-imutavel.sql      # interacoes somente inserção, lote/linha confirmados não se apagam
+└── migration-07-titulo-nao-pago-unico.sql # índice único de título não pago (rodar DEPOIS de publicar o código)
 ```
 
 Não existe camada de repositório/DAO: quem precisa de dado monta a query com `lib/supabase.ts`
@@ -496,7 +497,7 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
 - **Importação de CSV é sempre em duas chamadas, e a segunda é por id de LOTE** (desde
   2026-12-08, migration-03): `POST /api/upload-csv` valida, grava o que leu em `importacoes` +
   `importacao_linhas` (status `previa`) e devolve `importacaoId` + uma amostra — **nada entra em
-  `clientes` nem em `titulos`**; `POST /api/upload-csv/confirmar` recebe só `{ importacaoId }`,
+  `clientes` nem em `titulos`**; `POST /api/upload-csv/confirmar` recebe `{ importacaoId, linhasAutorizadas? }`,
   **reserva** o lote com um `update ... where status in ('previa','interrompida')` (atômico: a
   segunda confirmação recebe 409, não grava de novo), lê as linhas do banco e só então grava.
   Todo título importado nasce com `importacao_id` e `importacao_linha`. Lote que parou no meio fica
@@ -508,6 +509,14 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   de `lib/csv-import.ts`, e é isso que garante que a prévia nunca prometa o que a gravação recusa:
   `validarLinhaRecebida` (o que é uma linha válida) e `planejarImportacao` (o que conta como
   duplicata, inclusive duplicata **dentro do próprio arquivo**). Mudou a regra? Mude só lá.
+- **Reimportar não repete cobrança, em nenhum status** (desde 2026-12-31, migration-07). Linha com o
+  mesmo cliente, valor e vencimento de um título **não pago** (`aberto`, `promessa`, `sem_resposta`)
+  é duplicata, e o título existente não é tocado. Igual a um título **pago** é `jaPagas`: fica fora,
+  a prévia lista linha a linha, e só entra se a pessoa marcar "cobrança nova". Essas marcas são as
+  `linhasAutorizadas` da confirmação: lista malformada é 400 antes de reservar o lote, e número que
+  não é do lote é ignorado. Antes disso a checagem só olhava `aberto`, e uma promessa reimportada
+  voltava como segunda cobrança aberta. **Não coberto**: título pago no ERP que some do arquivo novo
+  continua em aberto aqui.
 - **Desfazer importação nunca apaga título pago nem título com interação** (desde 2026-12-09,
   migration-04, PLANEJAMENTO.md §9/#7). Sai só o que está `aberto` e sem nenhuma linha em
   `interacoes` — exatamente como a importação deixou; cliente sai só se ficar sem título. Quem
@@ -579,7 +588,8 @@ Cada um está garantido por mecanismo, não por disciplina de quem escreve o có
 | Nenhum estado inventado quando o banco não responde | `ler`/`lerPaginado` lançam; rotas devolvem 503; nunca `?? 0` |
 | No navegador, resposta que não veio da rota — login, HTML, rede fora — nunca vira sucesso nem botão travado | `lib/resposta-http.ts::lerResposta` checa o desvio para `/login` antes do status; `chamarApi` nunca rejeita |
 | Leitura de lista é completa ou é erro — nunca truncada em silêncio | `lerPaginado` por cursor, `T extends { id: string }` |
-| No máximo um título `aberto` por (cliente, valor, vencimento) | `idx_titulos_aberto_unico` no Postgres |
+| No máximo um título **não pago** por (cliente, valor, vencimento) | `idx_titulos_nao_pago_unico` no Postgres (migration-07; até ela rodar, o banco garante só para `aberto`) |
+| Título já pago não volta à fila por reimportação sem escolha da pessoa | `planejarImportacao` separa `jaPagas`; só entra linha em `linhasAutorizadas` |
 | Reimportar o mesmo arquivo não duplica cobrança | Índice único + tratamento de 23505 como duplicata |
 | Prévia nunca aprova linha que a gravação vá recusar | `validarLinhaRecebida` chamada nas duas pontas |
 | Prévia e confirmação contam duplicata igual | `planejarImportacao` chamada nas duas pontas |
@@ -645,8 +655,9 @@ vazio enquanto havia dados, e a importação culpava linhas do CSV por uma queda
 
 ## Duplicidade de título é garantida pelo BANCO, não pela aplicação
 
-`idx_titulos_aberto_unico` (migration 02, **já aplicada no banco de desenvolvimento**) é a fonte de
-verdade: no máximo um título `aberto` por (cliente, valor, vencimento). A checagem em memória
+`idx_titulos_nao_pago_unico` (migration 07, **ainda não aplicada no banco do usuário**; até lá vale
+`idx_titulos_aberto_unico`, da migration 02, que só cobre `aberto`) é a fonte de verdade: no máximo
+um título não pago por (cliente, valor, vencimento). A checagem em memória
 (`planejarImportacao`) continua existindo para **relatar** duplicatas e evitar ida desnecessária ao
 banco — mas ela não é garantia, porque verificar-e-depois-escrever não é atômico fora do banco.
 
@@ -654,8 +665,9 @@ Consequência prática para quem mexer aqui: **um `insert` em `titulos` pode fal
 não é erro** — é "alguém já gravou". Trate como duplicata (ver
 `lib/importacao.ts::gravarLoteDeTitulos`), nunca como falha para o usuário.
 
-O recorte `where status = 'aberto'` do índice é a regra de negócio, não detalhe: um título **pago**
-com os mesmos valores não bloqueia cobrança nova. Um índice sem esse recorte funcionaria melhor com
+O recorte `where status <> 'pago'` do índice é a regra de negócio, não detalhe: só `pago` é terminal,
+e um título pago com os mesmos valores não bloqueia no banco uma cobrança nova. Quem decide se ela é
+nova mesmo é a pessoa, na prévia. Um índice sem esse recorte funcionaria melhor com
 o PostgREST (ver §Descobertas empíricas) mas mudaria a regra em silêncio — não faça essa troca.
 
 ## Descobertas empíricas (medidas neste projeto — não redescubra)
@@ -732,6 +744,13 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
      e o `set null`), e proíbem apagar lote fora de `previa` e as linhas dele. Não apaga nada.
      **Rodar antes de usar a versão que a acompanha**: sem ela, "Limpar tudo" (que deixou de
      apagar `interacoes`) levaria o histórico em cascata junto com os títulos.
+  7. `supabase/migration-07-titulo-nao-pago-unico.sql` — o índice único passa a cobrir todo título
+     **não pago** (`idx_titulos_nao_pago_unico` no lugar de `idx_titulos_aberto_unico`). **Pode
+     apagar cópias** em aberto e sem histórico de uma dívida que já tem outro título não pago; rode
+     antes o diagnóstico do cabeçalho. **Rodar DEPOIS de publicar a versão que a acompanha** (o
+     contrário da 05 e da 06): a versão antiga só conhece `aberto` e, com este índice, relataria um
+     lote inteiro como não gravado. A versão nova funciona sem ela, só não tem a garantia sob
+     importações simultâneas. Se duas cópias tiverem histórico, ela falha inteira e nada muda.
 - RLS está habilitado em **todas** as tabelas **sem nenhuma política** (tabela nova nasce com
   `enable row level security` no mesmo arquivo que a cria — `importacao_linhas` tem nome e
   telefone) — isso bloqueia totalmente a chave

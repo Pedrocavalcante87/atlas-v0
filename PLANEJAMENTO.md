@@ -99,7 +99,7 @@ httpOnly.
 
 **Modelo de dados**: três tabelas — `clientes` (`telefone` unique), `titulos`, `interacoes`
 (`supabase/schema.sql`). Uma regra de negócio vive como índice parcial:
-`idx_titulos_aberto_unico` sobre `(cliente_id, valor, data_vencimento) where status = 'aberto'`.
+`idx_titulos_nao_pago_unico` sobre `(cliente_id, valor, data_vencimento) where status <> 'pago'`.
 
 **Domínio**: `src/lib/prioridade.ts` é fonte única de urgência, score, agrupamento e ciclo de vida.
 Só `pago` é terminal; `promessa` e `sem_resposta` são pausas avaliadas na leitura
@@ -148,7 +148,7 @@ qualquer arquitetura futura:
 | Falha de infraestrutura nunca é apresentada como erro do dado do usuário    | `ehFalhaDeInfraestrutura` + `resultado: 'indisponivel'`      |
 | Número de dinheiro nunca é inventado (`null` → "—", jamais zero)            | `totalRecuperado` devolve `null`; a UI mostra traço          |
 | Leitura de lista é completa ou é erro — nunca truncada em silêncio          | `lerPaginado` por cursor, `T extends { id: string }`         |
-| No máximo um título `aberto` por (cliente, valor, vencimento)               | `idx_titulos_aberto_unico` no Postgres                       |
+| No máximo um título não pago por (cliente, valor, vencimento)               | `idx_titulos_nao_pago_unico` no Postgres                     |
 | Reimportar o mesmo arquivo não duplica cobrança                             | Índice único + tratamento de 23505 como duplicata            |
 | Prévia nunca aprova linha que a gravação vá recusar                         | `validarLinhaRecebida` chamada nas duas pontas               |
 | Nenhuma requisição fica pendurada indefinidamente                           | Prazos de 8s/15s em `supabase-io.ts`                         |
@@ -833,6 +833,17 @@ e aprovado no mesmo dia ("faça o que você recomenda").
   entrar no Atlas.
 - **[DECISÃO]** Preparação do piloto, primeiro passo: fuso da empresa e mensagem "vence hoje".
   **Feito em 2026-12-31** (`lib/fuso.ts`, `REGRA_VERSAO` 2).
+- **[DECISÃO]** Sem integração com ERP ou CRM antes do piloto: corrigir a reimportação, pilotar com
+  arquivo e, com evidência do piloto, um conector só de leitura para o ERP daquela empresa.
+- **[FATO]** Reimportar repetia a cobrança de título em promessa, sem resposta ou pago (reproduzido
+  em 2026-12-31). **Corrigido** por `planejarImportacao` e pela migration-07, que ainda não rodou no
+  banco do usuário.
+- **[ABERTO]** Título pago no ERP que some do arquivo novo continua em aberto no Atlas, sem aviso;
+  próximo passo da reimportação. Pagamento parcial (o valor muda) entra como título novo.
+- **[ABERTO]** Dois títulos do mesmo cliente, com mesmo valor e vencimento e notas fiscais diferentes,
+  são tratados como um só: a segunda linha é descartada como duplicata (já era assim antes da
+  migration-07). Medido numa planilha fictícia de distribuidora: 10 títulos, R$ 10.203,80. Resolver
+  exige guardar o número do documento em `titulos` e incluí-lo no índice único.
 - **[ABERTO]** Onde publicar a instância; qual empresa; região do banco (LGPD, transferência
   internacional); as três faixas de "recuperado" propostas para a §12.8.
 

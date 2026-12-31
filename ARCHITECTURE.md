@@ -188,22 +188,24 @@ Passo 1 — prévia (nada entra em clientes nem em titulos):
     → grava o LOTE: importacoes (status 'previa', leitura em jsonb) + importacao_linhas
       em inserts de 500; falhou no meio → apaga o lote e responde erro
     → lê o nome já cadastrado de cada telefone e calcula `fusoes` (fusoesPorTelefone)
-    → responde JSON com `importacaoId` + `amostra` (8 linhas) + relatório (breakdown, colunas
+    → separa `jaPagas` (igual a um título pago): vai para o lote, fora de `count` e dos totais
+    → responde JSON com `importacaoId` + `jaPagas` + `amostra` (8 linhas) + relatório (breakdown, colunas
       detectadas, `leituraDetectada`, `origemMapeamento`, `mapeamento`, `fusoes`, erros); a
       `leitura` do lote guarda também `assinatura` e `origem` — é dela que sai a memória
 
 Passo 2 — confirmação (grava no banco, EM LOTE):
   upload/page.tsx --POST--> /api/upload-csv/confirmar
-    body: { importacaoId }
+    body: { importacaoId, linhasAutorizadas? } — lista malformada → 400 antes de reservar
     → reserva: update status='confirmando' where id and status in ('previa','interrompida')
       — 0 linhas = outra confirmação, já confirmada ou expirada → 409/404 com o motivo
     → lê importacao_linhas do lote (lerPaginado) e revalida cada uma (validarLinhaRecebida)
     → upsert de clientes em lotes de 500 (chave: telefone), deduplicados por telefone
-    → lê títulos 'aberto' dos clientes envolvidos, em lotes de 100 ids, paginado
-    → planejarImportacao decide EM MEMÓRIA quem inserir e quem é duplicata
+    → lê títulos de TODOS os status dos clientes envolvidos, em lotes de 100 ids, paginado
+    → planejarImportacao decide EM MEMÓRIA quem inserir, quem é duplicata (igual a um não pago)
+      e quem é `jaPagas` (igual a um pago e não autorizada)
     → insert de títulos em lotes de 500, cada um com importacao_id + importacao_linha
     → fecha o lote: 'confirmada' ou 'interrompida' (as linhas ficam nos dois casos — migration-05)
-    → responde { resultado, count, duplicatas, naoGravadas, errors, message }
+    → responde { resultado, count, duplicatas, jaPagas, naoGravadas, errors, message }
 ```
 
 **O número de requisições não depende mais de N.** Antes eram 3 idas ao banco por linha (upsert,
@@ -222,9 +224,9 @@ por teste. Duas regras que a versão em lote precisa manter e que os testes prot
    ("ON CONFLICT DO UPDATE command cannot affect row a second time"). Deduplicar por telefone é
    obrigatório, não otimização.
 
-**A garantia de não-duplicidade é do banco.** `idx_titulos_aberto_unico`
-(`supabase/migration-02-titulo-aberto-unico.sql`, e também em `schema.sql` para bancos novos)
-impede um segundo título `aberto` com o mesmo
+**A garantia de não-duplicidade é do banco.** `idx_titulos_nao_pago_unico`
+(`supabase/migration-07-titulo-nao-pago-unico.sql`, e também em `schema.sql` para bancos novos;
+substitui o da migration-02, que só cobria `aberto`) impede um segundo título não pago com o mesmo
 (cliente, valor, vencimento). `planejarImportacao` continua decidindo em memória, mas como
 otimização e para *relatar* duplicatas — não como garantia: entre a consulta e o insert existe uma
 janela, e ela foi explorada sem malícia nenhuma (duas abas). Medido antes do índice: duas
@@ -244,7 +246,7 @@ foi pedido.
 
 Validado com o índice aplicado: **2 confirmações simultâneas × 40 linhas → 40 títulos** (uma
 reporta 40 gravados, a outra 40 duplicatas) e **4 × 120 → 120 títulos**; todas as requisições
-respondem `completo`, com `count + duplicatas + naoGravadas` fechando, e nenhuma apresenta erro ao
+respondem `completo`, com `count + duplicatas + naoGravadas` fechando (hoje a soma inclui também `jaPagas`), e nenhuma apresenta erro ao
 usuário — porque não houve erro, só duas pessoas importando o mesmo arquivo.
 
 **Contrato de resposta** — `resultado` é `completo` | `parcial` | `indisponivel`. HTTP 200 para os
@@ -357,7 +359,7 @@ tem aviso próprio, com "Entrar de novo" em vez de "Tentar de novo".
 | Mapeamento escolhido e lembrado, telefones que juntam nomes | `lib/mapeamento.ts` | Domínio puro, testado. A memória é `importacoes.leitura` dos lotes confirmados, sem tabela própria |
 | Normalização de valor/data/telefone do CSV | `lib/csv-import.ts` | Módulo de domínio sem I/O, testado (`csv-import.test.ts`). Recusa o **impossível** (mês 25, dia 32) e resolve o **inequívoco** (`1.234.567` = milhar; `55` inicial só é DDI se o número tiver 12–13 dígitos). O **ambíguo** (`"1.500"`, `03/04/2026`) é decidido pela **coluna** (`perfilarColunaValor`, `perfilarColunaData`) quando ela tem prova; sem prova, valor ambíguo é recusado com motivo e data segue DD/MM — ver PLANEJAMENTO.md §5.3 |
 | Revalidação estrutural de linha recebida | `lib/csv-import.ts::validarLinhaRecebida` | Usada por `confirmar/route.ts` antes de gravar — não existia antes |
-| Regra de duplicata na importação | `lib/csv-import.ts::planejarImportacao` (decisão) **+** `idx_titulos_aberto_unico` no Postgres (garantia) | Uma implementação só, chamada pela prévia e pela confirmação. A garantia real é do banco — a checagem em memória serve para relatar e evitar ida desnecessária |
+| Regra de duplicata na importação | `lib/csv-import.ts::planejarImportacao` (decisão) **+** `idx_titulos_nao_pago_unico` no Postgres (garantia) | Uma implementação só, chamada pela prévia e pela confirmação. A garantia real é do banco — a checagem em memória serve para relatar e evitar ida desnecessária |
 | "Valor vencido" nas estatísticas administrativas | `api/dados/route.ts` (via `calcularDiasAtraso`) | Reaproveita a fonte oficial — antes comparava strings ISO com lógica própria |
 | Formatação de exibição (moeda, datas, hora do banco) | `lib/format.ts` | Centralizado — a moeda era reimplementada em 6 arquivos. `instanteDoBanco` lê `timestamp` sem fuso como UTC (ver §10) |
 | "Pago" pede confirmação antes de gravar | `components/ClienteLinha.tsx::ConfirmacaoDePago` | **Só na interface.** `atualizarStatusTitulo` grava ao ser chamada, sem confirmação própria |

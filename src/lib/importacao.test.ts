@@ -21,6 +21,9 @@ const comoExistente = (t: TituloParaInserir): TituloExistente => ({
   cliente_id: t.cliente_id,
   valor: t.valor,
   data_vencimento: t.data_vencimento,
+  // Um título em promessa também está no índice único (migration-07): o
+  // conflito que ele causa é duplicata, não perda.
+  status: 'promessa',
 });
 
 const ok = (linhas: TituloParaInserir[]): Resultado<{ id: string }[]> => ({
@@ -35,7 +38,7 @@ const conflito = (): Resultado<{ id: string }[]> => ({
   mensagem: 'O banco de dados recusou a operação.',
   // A mensagem do Postgres NÃO contém o número do SQLSTATE — é justamente
   // por isso que a discriminação precisa ser pelo campo `codigo`.
-  detalhe: 'duplicate key value violates unique constraint "idx_titulos_aberto_unico"',
+  detalhe: 'duplicate key value violates unique constraint "idx_titulos_nao_pago_unico"',
   codigo: CONFLITO_UNICIDADE,
 });
 

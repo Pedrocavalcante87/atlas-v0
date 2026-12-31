@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // O lado da ESCRITA da importação: como gravar um lote de títulos convivendo
-// com o índice único `idx_titulos_aberto_unico` (supabase/migration-02).
+// com o índice único `idx_titulos_nao_pago_unico` (supabase/migration-07).
 //
 // Este módulo não importa `lib/supabase.ts`. Ele recebe as duas operações de
 // banco de que precisa (`Portas`) e não sabe de onde elas vêm — a rota liga nas
@@ -40,7 +40,7 @@ export const MAX_TENTATIVAS_CONFLITO = 3;
 export interface Portas {
   /** Insere o lote inteiro (atômico) e devolve as linhas que entraram. */
   inserir(lote: TituloParaInserir[]): Promise<Resultado<{ id: string }[]>>;
-  /** Títulos em aberto que existem AGORA para estes clientes. Lança se não conseguir ler. */
+  /** Títulos que existem AGORA para estes clientes, em qualquer status. Lança se não conseguir ler. */
   lerExistentes(clienteIds: string[]): Promise<TituloExistente[]>;
 }
 
