@@ -1,4 +1,5 @@
 import { Categoria } from '@/types';
+import { comoChamar } from './como-chamar';
 import { diasEntre, hojeISO } from './fuso';
 
 const TEMPLATES: Record<Categoria, string> = {
@@ -36,9 +37,9 @@ export function gerarMensagem(
   categoria: Categoria,
   dias: number,
 ): string {
-  const primeiroNome = nomeCompleto.split(' ')[0];
+  // Função no replace: um "$" no nome da empresa seria lido como comando.
   return TEMPLATES[categoria]
-    .replace('{nome}', primeiroNome)
+    .replace('{nome}', () => comoChamar(nomeCompleto))
     .replace('{valor}', formatarValor(valor))
     .replace('{data}', formatarData(dataVencimento))
     .replace('{quando}', quandoVence(dias))
@@ -57,7 +58,7 @@ export function gerarMensagemConsolidada(
   nomeCompleto: string,
   titulos: TituloResumo[],
 ): string {
-  const primeiroNome = nomeCompleto.split(' ')[0];
+  const nome = comoChamar(nomeCompleto);
 
   if (titulos.length === 1) {
     const t = titulos[0];
@@ -73,8 +74,8 @@ export function gerarMensagemConsolidada(
     .join(', ');
 
   const abertura = temVencido
-    ? `Oi ${primeiroNome}, você tem ${titulos.length} pagamentos em aberto comigo, totalizando R$ ${formatarValor(total)}:`
-    : `Oi ${primeiroNome}! Passando pra lembrar que você tem ${titulos.length} pagamentos vencendo em breve, totalizando R$ ${formatarValor(total)}:`;
+    ? `Oi ${nome}, você tem ${titulos.length} pagamentos em aberto comigo, totalizando R$ ${formatarValor(total)}:`
+    : `Oi ${nome}! Passando pra lembrar que você tem ${titulos.length} pagamentos vencendo em breve, totalizando R$ ${formatarValor(total)}:`;
 
   const fechamento = temVencido
     ? 'Consegue regularizar ou prefere combinar novas datas?'
