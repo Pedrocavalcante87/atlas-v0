@@ -894,6 +894,15 @@ e aprovado no mesmo dia ("faça o que você recomenda").
   implementação e é só exibição. Corte em reais foi descartado porque depende do porte da empresa, e
   pelo prazo sozinho uma carteira toda acima de 7 dias sairia inteira crítica. Ficaram fora por não
   ter dado ou tela por trás: curvas dos cards, notificações, busca por CNPJ, Relatórios e Configurações.
+- **[DECISÃO]** Terceira rodada, no mesmo dia, pedida com especificação: esmeralda, cartões brancos com
+  sombra leve, números que contam, gráficos com interação e nova ordem da tela (abertura, indicadores,
+  gráficos, lista). Os cartões tingidos da segunda rodada saíram, e a cor ficou na placa. No celular a
+  lista continua antes dos gráficos. Sem biblioteca de animação nem de gráfico.
+- **[DECISÃO]** Gráfico de histórico mostra só os dias que o banco permite provar
+  (`lib/evolucao-da-carteira.ts`); nos outros casos, estado vazio. Uma foto diária do saldo acabaria com
+  o limite, mas pede tabela e job: fica para quando alguém sentir falta. **[ABERTO]**
+- **[FATO]** A referência pedida (Clerio, no Behance) não pôde ser aberta do ambiente de execução. A
+  rodada seguiu o texto da especificação.
 - **[DECISÃO]** O teste público (`/testar`) só é publicado com este visual.
 - **[HIPÓTESE]** O visual novo ajuda a vender. Como testar: a reação de quem abrir `/testar` e de
   quem vir a lista do dia numa demonstração.

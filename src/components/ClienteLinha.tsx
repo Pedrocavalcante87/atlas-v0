@@ -8,6 +8,7 @@ import { linkWhatsApp } from '@/lib/fotografia';
 import { DIAS_SILENCIO_SEM_RESPOSTA } from '@/lib/prioridade';
 import { rotuloReentrada } from '@/lib/contato';
 import {
+  comMaiuscula,
   formatarMoeda,
   iniciais,
   formatarTelefone,
@@ -30,6 +31,7 @@ import {
   IconeDivisa,
   IconeRetorno,
   IconeRaio,
+  IconeVerificar,
   IconeChama,
   IconeBandeira,
 } from './ui/Icone';
@@ -54,6 +56,9 @@ const NIVEL: Record<NivelDePrioridade, { rotulo: string; Icone: typeof IconeRaio
   media: { rotulo: 'Média', Icone: IconeBandeira },
 };
 
+/** Quanto o botão diz "Registrado" antes de virar "Reenviar". */
+const CONFIRMACAO_MS = 1800;
+
 const ROTULO_RESOLVIDO: Record<StatusTitulo, string> = {
   pago: 'pago',
   promessa: 'prometeu pagar',
@@ -72,6 +77,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
   const [aberta, setAberta] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
+  const [acabouDeRegistrar, setAcabouDeRegistrar] = useState(false);
   const [erro, setErro] = useState('');
   const [emCurso, setEmCurso] = useState<string | null>(null);
   const [resolvidos, setResolvidos] = useState<Record<string, StatusTitulo>>({});
@@ -121,6 +127,8 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
       return;
     }
     setEnviado(true);
+    setAcabouDeRegistrar(true);
+    window.setTimeout(() => setAcabouDeRegistrar(false), CONFIRMACAO_MS);
   }
 
   async function marcar(tituloId: string, status: StatusTitulo, promessa?: string) {
@@ -186,6 +194,16 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
       {rotuloNivel}
     </Badge>
   );
+  // Abaixo do nome; em tela larga o contato tem coluna própria.
+  const situacaoDoContato = contato ? (
+    <span className={contato.hoje ? 'text-marca-700 font-medium' : ''}>
+      {contato.hoje ? `Contatado ${contato.rotulo}` : `Último contato ${contato.rotulo}`}
+    </span>
+  ) : (
+    // "Nestes títulos": a fila não lê o histórico de títulos já pagos, então
+    // não sabe se houve contato por outro.
+    <span>Sem contato nestes títulos</span>
+  );
   const quantos = pendentes.length > 1 && (
     <span className="block text-legenda text-texto-suave numero">{pendentes.length} títulos</span>
   );
@@ -219,15 +237,24 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
       <BotaoLink
         variante={jaContatado ? 'secundario' : 'primario'}
         tamanho="sm"
-        className={noCelular ? 'flex-1 max-md:h-11' : 'min-w-25'}
+        className={noCelular ? 'flex-1 max-md:h-11' : 'min-w-28'}
         aria-label={`${jaContatado ? 'Reenviar cobrança' : 'Cobrar'} pelo WhatsApp: ${cliente.nome}`}
         href={linkWhatsApp(cliente.telefone, mensagemConsolidada)}
         target="_blank"
         rel="noopener noreferrer"
         onClick={handleEnviar}
       >
-        <IconeWhatsApp />
-        {jaContatado ? 'Reenviar' : 'Cobrar'}
+        {acabouDeRegistrar ? (
+          <span className="confirma inline-flex items-center gap-1.5 text-marca-700">
+            <IconeVerificar className="w-4 h-4" />
+            Registrado
+          </span>
+        ) : (
+          <>
+            <IconeWhatsApp />
+            {jaContatado ? 'Reenviar' : 'Cobrar'}
+          </>
+        )}
       </BotaoLink>
 
       <LinkIcone forma="contornado" rotulo="Ligar para o cliente" href={`tel:+${cliente.telefone}`}>
@@ -256,7 +283,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
   return (
     <>
       <tr
-        className={`max-md:block border-b border-borda last:border-0 max-md:first:border-t transition-colors ${
+        className={`max-md:block linha-entra border-b border-borda last:border-0 max-md:first:border-t transition-colors duration-150 ${
           aberta ? 'bg-linha-hover' : 'hover:bg-linha-hover'
         }`}
       >
@@ -284,15 +311,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
                     {rotuloReentrada(reentrada, hoje)}
                   </Badge>
                 )}
-                {contato ? (
-                  <span className={contato.hoje ? 'text-marca-700 font-medium' : ''}>
-                    {contato.hoje ? `Contatado ${contato.rotulo}` : `Último contato ${contato.rotulo}`}
-                  </span>
-                ) : (
-                  // "Nestes títulos": a fila não lê o histórico de títulos já
-                  // pagos, então não sabe se houve contato por outro.
-                  <span>Sem contato nestes títulos</span>
-                )}
+                <span className="xl:hidden">{situacaoDoContato}</span>
               </div>
             </div>
             {/* No celular, valor, prazo e prioridade moram aqui: as colunas deles somem. */}
@@ -325,12 +344,25 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
           {prioridade}
         </td>
 
+        <td className="hidden xl:table-cell px-3 py-3 align-middle text-legenda text-texto-suave whitespace-nowrap">
+          {contato?.hoje ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-marca-700">
+              <IconeVerificar className="w-3 h-3" />
+              {comMaiuscula(contato.rotulo)}
+            </span>
+          ) : contato ? (
+            comMaiuscula(contato.rotulo)
+          ) : (
+            <span title="Sem contato nestes títulos">Sem contato</span>
+          )}
+        </td>
+
         <td className="hidden md:table-cell pl-3 pr-5 py-3 align-middle">{acoes(false)}</td>
       </tr>
 
       {confirmacaoNaLinha && tituloUnico && (
         <tr className="max-md:block border-b border-borda bg-linha-hover">
-          <td colSpan={6} className="max-md:block px-4 md:px-3 py-2.5 md:pl-13">
+          <td colSpan={7} className="max-md:block px-4 md:px-3 py-2.5 md:pl-13">
             <ConfirmacaoDePago
               valor={tituloUnico.valor}
               registrando={emCurso === tituloUnico.id}
@@ -343,7 +375,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
 
       {(erro || enviando) && (
         <tr className="max-md:block border-b border-borda bg-linha-hover">
-          <td colSpan={6} className="max-md:block px-4 md:px-3 pb-2.5 pt-1 md:pl-13">
+          <td colSpan={7} className="max-md:block px-4 md:px-3 pb-2.5 pt-1 md:pl-13">
             <p
               role={erro ? 'alert' : 'status'}
               className={`text-corpo ${erro ? 'text-risco-600' : 'text-texto-suave'}`}
@@ -356,8 +388,8 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
 
       {aberta && (
         <tr id={idExpansao} className="max-md:block border-b border-borda bg-superficie-sutil">
-          <td colSpan={6} className="max-md:block px-4 md:px-3 py-4 md:pl-13 md:pr-4">
-            <div className="space-y-4">
+          <td colSpan={7} className="max-md:block px-4 md:px-3 py-4 md:pl-13 md:pr-4">
+            <div className="space-y-4 motion-safe:animate-entrar">
               {/* A mensagem é o entregável do produto: é o texto que vai ser
                   enviado. Some da linha para caber na tabela, mas não pode
                   sumir do produto — e o botão de envio mora ao lado dela. */}

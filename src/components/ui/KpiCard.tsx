@@ -1,40 +1,36 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import Placa, { type TomPlaca } from './Placa';
+import { AnimatedCurrency, AnimatedNumber } from './AnimatedNumber';
+import { formatarMoeda } from '@/lib/format';
 
 // ---------------------------------------------------------------------------
-// Cartão de indicador.
+// Cartão de indicador: branco, com o número em destaque.
 //
 // A cor diz O QUE o cartão mede, e é a mesma do resto do produto: vermelho
 // vencido, laranja vence hoje, amarelo a vencer, azul dívida em aberto, verde
-// dinheiro recuperado. O fundo é o degrau 50, quase branco: cinco cartões
-// fortes lado a lado competiriam com a lista, que é onde se trabalha.
+// dinheiro recuperado. Ela mora na placa do ícone. Entre 2027-01-01 (segunda
+// rodada) e a terceira, no mesmo dia, o cartão inteiro era tingido; o pedido
+// seguinte foi que a cor indicasse o estado sem dominar o componente.
 //
-// `zerado` tira a cor do NÚMERO, não do cartão. Assim o cartão é encontrado
-// pela cor todos os dias, e "R$ 0,00" não aparece em verde como conquista nem
-// "0 vencidos" em vermelho como alarme.
+// `zerado` apaga o número, para "R$ 0,00" não pesar como um valor.
+//
+// Sob o cursor ele sobe 2px e a placa acende. É só resposta: o cartão informa,
+// não leva a lugar nenhum, e por isso não ganha ponteiro nem contorno de botão.
 // ---------------------------------------------------------------------------
 
 export type TomKpi = TomPlaca;
 
-const TONS: Record<TomKpi, { caixa: string; rotulo: string; valor: string }> = {
-  risco: { caixa: 'bg-risco-50 border-risco-200', rotulo: 'text-risco-700', valor: 'text-risco-700' },
-  atencao: { caixa: 'bg-atencao-50 border-atencao-200', rotulo: 'text-atencao-700', valor: 'text-atencao-700' },
-  breve: { caixa: 'bg-breve-50 border-breve-200', rotulo: 'text-breve-700', valor: 'text-breve-700' },
-  aberto: { caixa: 'bg-aberto-50 border-aberto-200', rotulo: 'text-aberto-700', valor: 'text-aberto-700' },
-  neutro: { caixa: 'bg-superficie border-borda', rotulo: 'text-texto-suave', valor: 'text-texto' },
-  marca: { caixa: 'bg-marca-50 border-marca-200', rotulo: 'text-marca-700', valor: 'text-marca-700' },
-};
-
 interface Props {
   rotulo: string;
-  valor: ReactNode;
+  /** Número conta ao aparecer; texto ("—") aparece como veio. */
+  valor: number | string;
+  /** O número é dinheiro. */
+  moeda?: boolean;
   /** Texto pequeno sob o valor — janela de apuração, unidade, indisponibilidade. */
   nota?: string;
   tom?: TomKpi;
-  /** O valor é zero: mantém a cor do cartão e tira a do número. */
+  /** O valor é zero: o número perde força. */
   zerado?: boolean;
-  /** Cartão branco com a cor só no ícone, para contagem que não é dinheiro. */
-  sobrio?: boolean;
   /** Três por linha no celular: o ícone sobe para cima do rótulo, que não cabe ao lado. */
   estreito?: boolean;
   /** Ícone de 16px do conjunto do sistema, ao lado do rótulo. */
@@ -46,24 +42,38 @@ interface Props {
 export default function KpiCard({
   rotulo,
   valor,
+  moeda = false,
   nota,
   tom = 'neutro',
   zerado = false,
-  sobrio = false,
   estreito = false,
   icone,
   className = '',
 }: Props) {
-  const t = TONS[sobrio ? 'neutro' : tom];
+  const texto = typeof valor === 'string' ? valor : moeda ? formatarMoeda(valor) : valor.toLocaleString('pt-BR');
   return (
-    <div className={`border rounded-lg py-3.5 min-w-0 ${estreito ? 'px-3 sm:px-4' : 'px-4'} ${t.caixa} ${className}`}>
-      <p className={`flex gap-2.5 text-corpo font-medium [overflow-wrap:anywhere] ${
+    <div
+      className={`group bg-superficie border border-borda rounded-lg shadow-painel py-4 min-w-0
+                  transition-[transform,box-shadow,border-color] duration-220 ease-out
+                  motion-safe:hover:-translate-y-0.5 hover:shadow-elevada hover:border-borda-forte
+                  ${estreito ? 'px-3 sm:px-4' : 'px-4'} ${className}`}
+    >
+      <p
+        className={`flex gap-2.5 text-corpo font-medium text-texto-suave [overflow-wrap:anywhere] ${
           estreito ? 'flex-col sm:flex-row sm:items-center' : 'items-center'
-        } ${t.rotulo}`}>
+        }`}
+      >
         {icone && <Placa tom={tom}>{icone}</Placa>}
         {rotulo}
       </p>
-      <p className={`mt-2 text-cifra font-bold numero truncate ${zerado ? 'text-texto-suave' : t.valor}`}>{valor}</p>
+      <div
+        className={`cabe mt-3 text-cifra font-bold ${zerado ? 'text-texto-suave' : 'text-texto'}`}
+        style={{ '--n': texto.length } as CSSProperties}
+      >
+        <p>
+          {typeof valor === 'string' ? valor : moeda ? <AnimatedCurrency valor={valor} /> : <AnimatedNumber valor={valor} />}
+        </p>
+      </div>
       {nota && <p className="mt-1 text-legenda text-texto-suave numero">{nota}</p>}
     </div>
   );

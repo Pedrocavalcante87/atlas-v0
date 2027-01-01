@@ -23,7 +23,7 @@ const TONS: Record<TomAcao, string> = {
 
 const BASE =
   'inline-flex items-center justify-center rounded-md border ' +
-  'transition-colors duration-100 cursor-pointer ' +
+  'transition-[background-color,border-color,color,transform] duration-150 ease-out cursor-pointer motion-safe:active:scale-95 ' +
   'disabled:opacity-40 disabled:pointer-events-none';
 
 // Contornado é o da linha da fila, ao lado do botão "Cobrar": sem borda ele

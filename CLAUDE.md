@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 588 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 622 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 588 casos, todos em src/lib/
+npm run test    # vitest — 622 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 588 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 622 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
 nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
@@ -254,7 +254,10 @@ lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é J
 `fotografia.ts` (o que o clique em "Enviar" grava: destino, cálculo do momento, versão da regra)
 `resumo-do-dia.ts` (os números do topo da lista do dia: vencidos, vencem hoje, a vencer, em aberto),
 `nivel-de-prioridade.ts` (crítica, alta e média: a divisão em terços, empate, quem não venceu)
-e `carteira.ts` (em aberto por atraso e por cliente, com as partes somando o total).
+`carteira.ts` (em aberto por vencimento e por cliente, com as partes somando o total),
+`evolucao-da-carteira.ts` (saldo por dia, desde quando dá para provar, último dia igual ao indicador),
+`cobrancas-por-dia.ts` (clientes cobrados por dia, da trilha), `contagem.ts` (o número animado termina
+no valor exato) e `grafico.ts` (eixo e posições).
 
 `ensaio.ts` (planilha lida e priorizada sem banco, resumo sem dado de cliente).
 
@@ -284,9 +287,12 @@ src/
 ├── components/       # componentes de UI ('use client' onde há interação)
 │   ├── ui/             # primitivas: Pagina, CabecalhoPagina, Painel, Aviso, KpiCard, Badge, Placa,
 │   │                   #   Botao (+ estiloBotao), BotaoIcone, Icone
-│   ├── FaixaDoDia.tsx    # a faixa escura: quanto cobrar hoje e progresso do dia
+│   │                   #   AnimatedNumber/AnimatedCurrency/AnimatedPercent, Seletor, Barra
+│   ├── CobrarHoje.tsx    # a abertura: quanto cobrar hoje e progresso do dia
+│   ├── graficos/         # linhas e colunas em SVG/HTML, dica, estado vazio (sem biblioteca)
 │   ├── FilaCobranca.tsx  # a fila do dia como tabela, com filtro e busca por cliente
-│   ├── PaineisDaCarteira.tsx, RecuperadoPorDia.tsx, AtividadeRecente.tsx # painéis da home
+│   ├── EvolucaoDaCarteira.tsx, DistribuicaoDosVencimentos.tsx, GraficoRecuperado.tsx # gráficos da home
+│   ├── HistoricoDeCobrancas.tsx, MaioresDevedores.tsx, AtividadeRecente.tsx # apoio, abaixo da fila
 │   ├── ClienteLinha.tsx  # uma linha = um cliente; expande para os títulos
 │   ├── Avisos.tsx      # avisos flutuantes (provedor no layout, `useAvisos`)
 │   └── Marca.tsx       # símbolo + wordmark
@@ -305,7 +311,10 @@ src/
 │   ├── fotografia.ts   # domínio puro: o que o envio grava (destino, cálculo, REGRA_VERSAO) + link wa.me
 │   ├── nivel-de-prioridade.ts # exibição pura: crítica/alta/média, comparando a fila de hoje
 │   ├── resumo-do-dia.ts # domínio puro: os números da FILA de hoje (faixa e cards)
-│   ├── carteira.ts     # domínio puro: tudo o que está em aberto, por atraso e por cliente
+│   ├── carteira.ts     # domínio puro: tudo o que está em aberto, por vencimento e por cliente
+│   ├── evolucao-da-carteira.ts # domínio puro: saldo por dia, só nos dias que dá para provar
+│   ├── cobrancas-por-dia.ts # domínio puro: clientes cobrados por dia, da trilha
+│   ├── contagem.ts, grafico.ts # exibição pura: quadros do número animado, geometria dos gráficos
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
 │   ├── lote-importacao.ts # domínio puro do lote: id, prazo da prévia, por que não dá para confirmar
 │   ├── mapeamento.ts   # domínio puro: qual coluna é qual, memória por cabeçalho, fusão por telefone
@@ -386,28 +395,43 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
 - **Verde é a marca E significa "pago" — não é colisão.** O Atlas existe para recuperar dinheiro,
   então marca e sucesso são a mesma ideia; o contexto desambigua (badge verde = pago, botão verde
   = ação primária). Não crie um segundo verde para "resolver" isso.
-- **Forma: painel com raio de 12px (`rounded-lg`), botão e campo com 8px (`rounded-md`), borda de
-  1px, sem sombra.** Há uma sombra só (`shadow-flutuante`), reservada ao que flutua de verdade.
-  Até 2027-01-01 os raios iam de 2 a 8px; o usuário achou a interface simples demais para vender e
-  aprovou a direção atual (PLANEJAMENTO.md §14). A sombra continuou fora: numa tela cheia de
-  painéis ela vira ruído.
+- **Forma: painel branco com raio de 14px (`rounded-lg`), borda de 1px e sombra leve
+  (`shadow-painel`); botão e campo com 9px (`rounded-md`).** Três alturas: `painel` (parado),
+  `elevada` (indicador sob o cursor) e `flutuante` (aviso, dica de gráfico). A sombra entrou na
+  terceira rodada do visual (2027-01-01), pedida pelo usuário; antes só o que flutuava tinha. Ela não
+  substitui a borda, e não se inventa uma quarta.
   **Exceção única: o cartão do login** (`rounded-cartao` + `shadow-cartao`, pedido em 2026-12-15),
   que está sozinho na tela, sem dado ao lado. Não reaproveite esses dois tokens dentro do painel.
-- **A casca é verde-escura** (`casca`): barra lateral a partir de `lg`, barra no topo abaixo disso. A
-  faixa do dia (`faixa`) é o único bloco escuro dentro da página. Bloco escuro leva `data-escuro`,
-  que clareia o contorno de foco. Os tons `faixa-*` são a mesma escala de urgência, clareada para
-  ler sobre o verde.
-- **Card de indicador tem a cor do que mede, sempre no degrau 50.** Com zero, o cartão mantém a cor e o
-  NÚMERO a perde (`zerado`); apuração que falhou ("—") fica neutra. Contagem que não é dinheiro usa
-  `sobrio`: cartão branco, cor só no ícone (`Placa`). Até 2027-01-01 só Vencidos e Recuperado eram
-  tingidos; o usuário pediu a cor nos demais para ler a criticidade de relance.
+- **A casca é verde-escura** (`casca`): barra lateral a partir de `lg`, barra no topo abaixo disso.
+  Dentro da página há um bloco escuro só (`faixa`): o progresso do dia, ou a fila vazia no lugar dele.
+  Bloco escuro leva `data-escuro`, que clareia o contorno de foco.
+- **Card de indicador é branco, com a cor só na placa do ícone e o valor em destaque.** Zero apaga o
+  número (`zerado`); apuração que falhou é "—". Na segunda rodada (2027-01-01) o cartão inteiro era
+  tingido; o usuário pediu em seguida que a cor indicasse o estado sem dominar. O card informa e não
+  leva a lugar nenhum: sobe 2px sob o cursor, sem ponteiro nem cara de botão.
+- **Número animado é `AnimatedCurrency`/`AnimatedNumber`, e o valor verdadeiro está sempre no DOM.** O
+  contador é uma camada `aria-hidden` por cima do texto que o servidor escreveu; o fim da animação é
+  tirar a camada, não escrever o último quadro. Não conta com movimento reduzido, fora da tela, com a
+  aba no fundo ou se o JavaScript chegou tarde. `KpiCard` recebe o número (`valor`, `moeda`), não o
+  texto formatado.
+- **Movimento tem três velocidades** (comentadas em `globals.css`): 150 a 220 ms para resposta ao
+  toque, 240 a 320 ms para bloco que entra, 900 ms para gráfico e 1100 ms para número. Só `transform`,
+  `opacity` e `clip-path`; barra anda por `translate` dentro de um trilho, não por largura. Classe de
+  animação nova entra no bloco `prefers-reduced-motion: no-preference`. Sem biblioteca de animação
+  nem de gráfico: CSS e dois componentes bastaram.
+- **Gráfico de histórico só mostra dia que dá para provar.** O saldo de cada dia é refeito dos títulos
+  que existem, e título apagado some do passado também: `inicioProvavel` corta a série no último
+  apagamento, e com menos de 3 dias a tela mostra um estado vazio. Nunca estimativa. **Caminho novo
+  que apague título precisa entrar nessa conta** (`lib/evolucao-da-carteira.ts`).
+- **Todo gráfico tem dica, teclado (setas) e tabela para leitor de tela**, e falha ou demora dele não
+  atrasa a fila (`Suspense`).
 - **Painel da home só mostra número que existe no banco.** A imagem de referência tinha meta do dia,
   variação contra ontem e rosca; nada disso tem dado por trás. Barra sempre com o valor ao lado. As
   partes de um painel somam o total que ele divide, com teste (`carteira.ts`, `resumo-do-dia.ts`,
   `recuperadoPorDia`).
 - **Tamanho de texto vem da escala, nunca de `text-[Npx]`.** Os degraus são nomeados por papel —
   `text-micro`, `text-legenda`, `text-corpo`, `text-base`, `text-destaque`, `text-titulo`,
-  `text-pagina` (o `h1`), `text-cifra`, `text-manchete` e `text-manchete-larga` (o valor da faixa do dia)
+  `text-pagina` (o `h1`), `text-cifra`, `text-manchete` e `text-manchete-larga` (o total a cobrar hoje)
   (mais `text-subtitulo` e `text-abertura`, só no login) — e cada um já traz altura de linha e espacejamento. Escrever `text-[13px]` de novo
   desfaz o sistema em silêncio: funciona na tela e some da escala. (A primeira versão do sistema
   fez exatamente isso; foi corrigido.) `text-xs`/`text-sm`/`text-lg`/`text-xl` do Tailwind também

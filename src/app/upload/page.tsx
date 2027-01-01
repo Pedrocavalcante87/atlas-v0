@@ -482,7 +482,7 @@ export default function UploadPage() {
               A análise só lê o arquivo. Nada entra na fila até você confirmar na última etapa.
             </p>
 
-            <div className="flex gap-3.5 rounded-lg border border-borda bg-superficie px-4 py-4">
+            <div className="flex gap-3.5 rounded-lg border border-borda bg-superficie shadow-painel px-4 py-4">
               <Placa tom="marca" tamanho="md">
                 <IconeLampada className="w-5 h-5" />
               </Placa>

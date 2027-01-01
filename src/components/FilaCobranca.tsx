@@ -6,6 +6,7 @@ import { paraBusca, plural } from '@/lib/format';
 import { niveisDePrioridade } from '@/lib/nivel-de-prioridade';
 import ClienteLinha from './ClienteLinha';
 import { Botao } from './ui/Botao';
+import Seletor from './ui/Seletor';
 import { IconeBusca } from './ui/Icone';
 
 // ---------------------------------------------------------------------------
@@ -28,7 +29,7 @@ import { IconeBusca } from './ui/Icone';
 // tela depende da associação célula-cabeçalho para anunciar "Valor em aberto:
 // R$ 5.600,00" em vez de ler números soltos. No celular ela não rola na
 // horizontal: a tabela vira blocos (`max-md:block`), um cartão por cliente com
-// as ações embaixo do nome. Como tabela, a linha expandida reabriria as seis
+// as ações embaixo do nome. Como tabela, a linha expandida reabriria as sete
 // colunas e espremeria o cartão em uma delas.
 // ---------------------------------------------------------------------------
 
@@ -75,7 +76,7 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
   return (
     <section
       aria-labelledby="fila-titulo"
-      className="bg-superficie border border-borda rounded-lg overflow-hidden"
+      className="bg-superficie border border-borda rounded-lg shadow-painel overflow-hidden"
     >
       <header className="px-4 pt-4 pb-3.5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -102,33 +103,24 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
           </label>
         </div>
 
-        <div role="group" aria-label="Filtrar clientes" className="flex flex-wrap gap-2">
-          {FILTROS.map((f) => {
-            const ativo = f.id === filtro;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={ativo}
-                onClick={() => setFiltro(f.id)}
-                className={`inline-flex items-center gap-2 h-11 sm:h-9 px-3.5 rounded-full border text-legenda font-medium transition-colors cursor-pointer ${
-                  ativo
-                    ? 'bg-marca-700 border-marca-700 text-white'
-                    : 'bg-superficie border-borda text-tinta-700 hover:border-borda-forte hover:bg-linha-hover'
-                }`}
-              >
-                {f.cor && (
-                  <span
-                    aria-hidden
-                    className={`w-2.5 h-2.5 rounded-full ${f.cor} ${ativo ? 'ring-2 ring-white/70' : ''}`}
-                  />
-                )}
-                {f.rotulo}{' '}
-                <span className="numero">{grupos.filter((g) => f.aceita(g.diasAtrasoMax)).length}</span>
-              </button>
-            );
-          })}
-        </div>
+        <Seletor
+          rotulo="Filtrar clientes"
+          ativa={filtro}
+          onMudar={setFiltro}
+          className="grid grid-cols-2 sm:inline-flex"
+          opcoes={FILTROS.map((f) => ({
+            id: f.id,
+            rotulo: (
+              <>
+                {f.cor && <span aria-hidden className={`w-2 h-2 shrink-0 rounded-full ${f.cor}`} />}
+                {f.rotulo}
+                <span className="numero font-medium text-texto-suave">
+                  {grupos.filter((g) => f.aceita(g.diasAtrasoMax)).length}
+                </span>
+              </>
+            ),
+          }))}
+        />
       </header>
 
       <p className="sr-only" role="status">
@@ -168,6 +160,9 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
             </th>
             <th scope="col" className={`${TH} text-left hidden xl:table-cell`}>
               Prioridade
+            </th>
+            <th scope="col" className={`${TH} text-left hidden xl:table-cell`}>
+              Contato
             </th>
             <th scope="col" className={`${TH} text-right pr-5`}>
               Ações

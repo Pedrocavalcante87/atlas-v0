@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 588 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 622 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 588 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 622 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -109,7 +109,7 @@ O login tem limite de **10 tentativas por IP a cada 5 minutos**; passando disso,
 
 **Cabeçalho:** a data e a hora em que o banco foi lido, com um botão para ler de novo.
 
-**Faixa do dia:** quanto há para cobrar hoje, em quantos títulos e clientes, dividido por prazo, e
+**Abertura:** quanto há para cobrar hoje, em quantos títulos e clientes, dividido por prazo, e
 quantos clientes da lista já foram contatados hoje.
 
 **Cards de resumo no topo** — aparecem sempre, inclusive com a fila vazia (zero aqui é um zero
@@ -117,21 +117,31 @@ lido do banco; leitura que falha mostra o aviso de erro, nunca cards zerados):
 
 | Card | O que mostra |
 |---|---|
-| **Vencidos** | Títulos da fila já em atraso, e a soma deles |
-| **Vencem hoje** | Títulos da fila que vencem hoje, e a soma |
-| **A vencer** | Títulos da fila que vencem nos próximos 3 dias, e a soma |
+| **Vencidos** | Soma dos títulos da fila já em atraso, e quantos são |
+| **Vencem hoje** | Soma dos títulos da fila que vencem hoje, e quantos são |
+| **A vencer** | Soma dos títulos da fila que vencem nos próximos 3 dias, e quantos são |
 | **Em aberto** | Soma de todos os títulos não pagos, na fila ou não (inclui promessa, sem resposta e o que vence depois de 3 dias) |
 | **Recuperado** | Quanto foi efetivamente pago nos últimos 30 dias |
 
-No celular aparecem só **Em aberto** e **Recuperado**, depois da fila: as contagens já estão na faixa
-e nos filtros. As definições moram em `lib/resumo-do-dia.ts` (testadas).
+No celular aparecem só **Em aberto** e **Recuperado**, depois da fila: os outros valores já estão no
+cartão de abertura. As definições moram em `lib/resumo-do-dia.ts` (testadas).
 
-**Painéis da carteira**, ao lado da fila (abaixo dela em telas menores). Diferente da faixa, contam
-tudo o que está em aberto, não só a fila de hoje:
+**Gráficos**, logo abaixo dos indicadores (no celular, depois da fila). Contam tudo o que está em
+aberto, não só a fila de hoje. Passe o cursor, toque ou use as setas do teclado para ver o valor exato:
 
-- **Em aberto por atraso**: no prazo, 1 a 7, 8 a 30, 31 a 60 e mais de 60 dias.
-- **Quem mais deve**: os cinco clientes com o maior valor em aberto.
-- **Recuperado por dia**: os pagamentos marcados nos últimos 30 dias. Some quando não houve nenhum.
+- **Evolução da carteira**: quanto estava em aberto e quanto já tinha vencido no fim de cada dia, até 90
+  dias. Começa no primeiro dia que dá para provar: se títulos foram apagados, os dias anteriores ficam
+  de fora, porque o saldo deles sairia menor do que foi. Com menos de 3 dias, o painel diz que o
+  histórico está começando.
+- **Distribuição dos títulos**: o em aberto por vencimento, do atraso de mais de 60 dias ao que vence
+  daqui a mais de 30.
+- **Recuperação**: os pagamentos marcados, por dia, em 7, 15 ou 30 dias.
+
+**Abaixo da fila**: **Histórico de cobranças** (clientes cobrados por dia nos últimos 30 dias, pelos
+envios registrados) e **Quem mais deve** (os cinco clientes com o maior valor em aberto).
+
+**Os números contam até o valor** ao abrir a tela e quando mudam. É só apresentação: o valor exato está
+na página desde o início, e quem pediu menos movimento no sistema o vê direto.
 
 > O card **Recuperado** é a métrica que mais importa: é o dinheiro que voltou para o caixa. Se
 > aparecer "—", a apuração não pôde ser feita (normalmente falta rodar a migration do banco) —
@@ -146,7 +156,7 @@ que os ordena, dias de atraso × valor. O terço do topo é Crítica, o seguinte
 Média, junto com quem ainda não venceu. É relativa à lista do dia: o mesmo cliente pode mudar de nível
 quando outros pagam ou entram.
 
-**Fila vazia:** um bloco no lugar da faixa, em duas versões — "Nenhum título em
+**Fila vazia:** um bloco no lugar da abertura, em duas versões — "Nenhum título em
 aberto" (não há carteira: o botão é importar) ou "Nada para cobrar hoje" (há carteira, e o bloco
 diz quantos títulos seguem em aberto fora da fila).
 
@@ -164,7 +174,7 @@ busca por nome só escondem linhas, nunca mudam a ordem:
 
 **A fila é uma tabela, com uma linha por cliente — não por título.** Se um cliente tem 3 títulos em aberto, ele aparece uma única vez na lista — cobrar a pessoa, não cada título isolado, evita mandar várias mensagens separadas pra mesma pessoa no mesmo dia.
 
-**Cada linha mostra:** nome do cliente (clicável → histórico), valor total em aberto, maior atraso e quantidade de títulos. Logo abaixo do nome aparece **quando foi o último contato** ("Contatado hoje às 10:32", "Último contato há 3 dias") e, se o título voltou para a fila, **por quê** ("promessa de 12/09 vencida", "voltou após sem resposta"). A faixa do dia mostra quantos **já foram contatados hoje** — o título continua na fila depois do envio, e é isso que evita cobrar a mesma pessoa duas vezes no dia.
+**Cada linha mostra:** nome do cliente (clicável → histórico), valor total em aberto, maior atraso e quantidade de títulos. Em coluna própria, ou abaixo do nome em tela menor, aparece **quando foi o último contato** ("Contatado hoje às 10:32", "Último contato há 3 dias") e, se o título voltou para a fila, **por quê** ("promessa de 12/09 vencida", "voltou após sem resposta"). O progresso de hoje mostra quantos **já foram contatados hoje** — o título continua na fila depois do envio, e é isso que evita cobrar a mesma pessoa duas vezes no dia.
 
 À direita ficam três ações: **Cobrar** (abre a conversa com a mensagem pronta e registra o envio; vira **Reenviar** para quem já foi contatado hoje), **ligar** (abre o discador) e **marcar como pago**. Marcar como pago **pede confirmação**, dizendo o valor: é o único resultado sem volta, e a tela não oferece desfazer.
 
@@ -568,7 +578,7 @@ banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 588 casos em 24 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 622 casos em 28 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -713,7 +723,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 24 arquivos, 588 casos — deve passar em ~2s
+npm run test        # 28 arquivos, 622 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -723,7 +733,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  588 passed (588)
+      Tests  622 passed (622)
 ```
 
 ### 1. Testes automatizados
@@ -751,7 +761,11 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 | `src/lib/fuso.test.ts` | 19 | Que dia é hoje na empresa com o servidor em UTC, Brasília ou Tóquio, perto da meia-noite; "vence hoje" e "vence amanhã" na mensagem; fuso inválido recusado |
 | `src/lib/contato.test.ts` | 13 | Último contato por cliente, o rótulo "hoje às 10:32" / "há 3 dias" e o de retorno à fila (promessa para hoje não é "vencida") |
 | `src/lib/recuperacao.test.ts` | 13 | Janela de 30 dias, soma da receita recuperada e a série por dia, que soma o mesmo total |
-| `src/lib/carteira.test.ts` | 12 | Faixas de atraso e maiores devedores: as partes somam o "em aberto" do indicador |
+| `src/lib/carteira.test.ts` | 16 | Faixas de vencimento e maiores devedores: as partes somam o "em aberto" do indicador |
+| `src/lib/evolucao-da-carteira.test.ts` | 8 | Saldo em aberto e vencido por dia: desde quando dá para provar, e o último dia igual aos indicadores |
+| `src/lib/cobrancas-por-dia.test.ts` | 1 | Clientes cobrados por dia, um por número, no fuso da empresa |
+| `src/lib/contagem.test.ts` | 11 | O número animado termina no valor exato, sem passar dele nem mostrar fração de centavo |
+| `src/lib/grafico.test.ts` | 10 | Marcas do eixo, traço da linha e ponto sob o cursor |
 | `src/lib/credenciais.test.ts` | 9 | Normalização de e-mail e derivação do segredo de sessão a partir das duas partes |
 | `src/lib/rate-limit.test.ts` | 9 | Contagem dentro da janela, expiração e expurgo de entradas velhas (o "agora" é parâmetro, então o teste acerta o relógio) |
 
@@ -843,7 +857,7 @@ estado uns para os outros.
    atraso. Cliente com mais de um título deve ter **uma** mensagem consolidada citando todos.
 6. Clique em **Cobrar** → abre o WhatsApp Web/app com o texto preenchido. De volta ao
    Atlas, a linha passa a dizer **"Contatado hoje às HH:MM"**, o botão vira
-   **Reenviar**, e a faixa do dia conta mais um cliente contatado.
+   **Reenviar**, e o progresso de hoje conta mais um cliente contatado.
 7. Registre **"Pago"** num título → a tela pede confirmação dizendo o valor. Confirme → aquele
    título some, e um aviso no canto confirma o registro; a linha do cliente continua se ele ainda
    tiver outros.
@@ -1001,7 +1015,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 588/588 |
+| 1 | Suíte automatizada verde | `npm run test` → 622/622 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -1045,21 +1059,28 @@ src/
 │       └── dados/route.ts                # Estatísticas e limpeza
 ├── components/
 │   ├── FilaCobranca.tsx       # A fila como <table>, com filtro por prazo e busca por nome
-│   ├── FaixaDoDia.tsx         # Quanto cobrar hoje, por prazo, e progresso do dia
-│   ├── PaineisDaCarteira.tsx  # Em aberto por atraso e quem mais deve
-│   ├── RecuperadoPorDia.tsx   # Pagamentos dos últimos 30 dias, um traço por dia
+│   ├── CobrarHoje.tsx         # Quanto cobrar hoje, por prazo, e progresso do dia
+│   ├── EvolucaoDaCarteira.tsx # Em aberto e vencido por dia (leitura própria)
+│   ├── DistribuicaoDosVencimentos.tsx # Em aberto por vencimento
+│   ├── GraficoRecuperado.tsx  # Pagamentos por dia, com período
+│   ├── HistoricoDeCobrancas.tsx # Clientes cobrados por dia (leitura própria)
+│   ├── MaioresDevedores.tsx   # Quem mais deve
+│   ├── graficos/              # Linhas, colunas, dica e estado vazio, sem biblioteca
 │   ├── ClienteLinha.tsx       # Linha do cliente: totais, último contato, ações e expansão com os títulos
 │   ├── Avisos.tsx             # Avisos flutuantes de registro (provedor no layout)
 │   ├── Navbar.tsx             # Barra lateral (no celular, no topo), com "Sair"
 │   ├── NavbarWrapper.tsx      # Oculta a navbar no login e em /testar
 │   ├── Marca.tsx              # Símbolo e logotipo do Atlas
 │   └── ui/                    # Primitivas: Pagina, CabecalhoPagina, Painel, Aviso, KpiCard, Badge, Placa,
-│                              #   Botao, BotaoIcone, Icone
+│                              #   Botao, BotaoIcone, Icone, Seletor, Barra, AnimatedNumber
 ├── lib/
 │   ├── supabase.ts            # Cliente do banco (service_role, lazy, só no servidor)
 │   ├── supabase-io.ts         # Política de acesso: prazo, falha de dependência, paginação
 │   ├── prioridade.ts          # Priorização, agrupamento e ciclo de vida (estaNaFilaHoje)
-│   ├── carteira.ts            # Tudo em aberto, por atraso e por cliente
+│   ├── carteira.ts            # Tudo em aberto, por vencimento e por cliente
+│   ├── evolucao-da-carteira.ts # Saldo por dia, só nos dias que dá para provar
+│   ├── cobrancas-por-dia.ts   # Clientes cobrados por dia, da trilha
+│   ├── contagem.ts, grafico.ts # Quadros do número animado e geometria dos gráficos
 │   ├── recuperacao.ts         # Apuração da receita recuperada, total e por dia
 │   ├── csv-import.ts          # Aliases de coluna, normalização, validação e plano de importação
 │   ├── arquivo-csv.ts         # Bytes → grade de células, ou o motivo de não abrir

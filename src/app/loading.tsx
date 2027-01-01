@@ -17,7 +17,7 @@ export default function Carregando() {
         <span className="sr-only">Carregando…</span>
         <div className="h-5 w-40 rounded-sm bg-superficie-afundada" />
         <div className="h-3.5 w-56 mt-2 rounded-sm bg-superficie-afundada" />
-        <div className="mt-6 bg-superficie border border-borda rounded-lg overflow-hidden">
+        <div className="mt-6 bg-superficie border border-borda rounded-lg shadow-painel overflow-hidden">
           <div className="h-11 border-b border-borda bg-cabecalho" />
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="flex items-center gap-4 px-4 h-12 border-b border-borda last:border-0">
