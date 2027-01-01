@@ -45,6 +45,8 @@ interface Props {
   hoje: string;
   /** Posição deste cliente entre os vencidos de hoje (lib/nivel-de-prioridade.ts). */
   nivel: NivelDePrioridade;
+  /** O próximo a cobrar: o botão dele já nasce em destaque. */
+  proximo: boolean;
   /** Falso quando o filtro ou a busca da fila esconde este cliente. */
   visivel: boolean;
 }
@@ -73,7 +75,7 @@ const ROTULO_RESOLVIDO: Record<StatusTitulo, string> = {
  * dia. Os títulos individuais aparecem ao expandir, porque o cliente pode
  * pagar um e não outro, e o registro de resultado é por título.
  */
-export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: Props) {
+export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, visivel }: Props) {
   const [aberta, setAberta] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
@@ -196,7 +198,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
   );
   // Abaixo do nome; em tela larga o contato tem coluna própria.
   const situacaoDoContato = contato ? (
-    <span className={contato.hoje ? 'text-marca-700 font-medium' : ''}>
+    <span className={contato.hoje ? 'text-marca-700 font-normal' : ''}>
       {contato.hoje ? `Contatado ${contato.rotulo}` : `Último contato ${contato.rotulo}`}
     </span>
   ) : (
@@ -232,10 +234,10 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
   // polegar. Só uma existe por vez para o leitor de tela (`display: none`).
   const acoes = (noCelular: boolean) => (
     <div className={noCelular ? 'md:hidden mt-3 flex gap-2' : 'flex justify-end gap-1.5'}>
-      {/* Quem já foi contatado hoje perde o verde cheio: o que sobra em
-          destaque é o que falta fazer. */}
+      {/* Três pesos: cheio no próximo a cobrar, tingido em quem ainda falta
+          (enche sob o cursor), contorno em quem já foi contatado hoje. */}
       <BotaoLink
-        variante={jaContatado ? 'secundario' : 'primario'}
+        variante={jaContatado ? 'secundario' : proximo ? 'primario' : 'suave'}
         tamanho="sm"
         className={noCelular ? 'flex-1 max-md:h-11' : 'min-w-28'}
         aria-label={`${jaContatado ? 'Reenviar cobrança' : 'Cobrar'} pelo WhatsApp: ${cliente.nome}`}
@@ -283,24 +285,30 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
   return (
     <>
       <tr
-        className={`max-md:block linha-entra border-b border-borda last:border-0 max-md:first:border-t transition-colors duration-150 ${
+        // Atalho de cursor para o botão de expandir, que continua sendo o
+        // caminho do teclado. Selecionar texto e clicar num botão não contam.
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a, button, input') || window.getSelection()?.toString()) return;
+          setAberta((v) => !v);
+        }}
+        className={`group/linha cursor-pointer max-md:block linha-entra border-b border-borda last:border-0 max-md:first:border-t transition-colors duration-150 ${
           aberta ? 'bg-linha-hover' : 'hover:bg-linha-hover'
         }`}
       >
-        <td className="hidden md:table-cell pl-3 pr-0 py-3 w-10 align-middle">{expandir('livre')}</td>
+        <td className="hidden md:table-cell pl-3 pr-0 py-4 w-10 align-middle">{expandir('livre')}</td>
 
-        <td className="max-md:block px-4 md:px-3 py-3.5 md:py-3 align-middle">
+        <td className="max-md:block px-4 md:px-3 py-4 align-middle">
           <div className="flex items-start md:items-center gap-3">
             <span
               aria-hidden
-              className="grid place-items-center w-9 h-9 shrink-0 rounded-md bg-marca-100 text-marca-800 text-legenda font-semibold"
+              className="grid place-items-center w-9 h-9 shrink-0 rounded-full bg-marca-50 text-marca-800 text-legenda font-medium"
             >
               {iniciais(cliente.nome)}
             </span>
             <div className="min-w-0 flex-1">
               <Link
                 href={`/clientes/${cliente.id}`}
-                className="text-corpo font-semibold text-texto hover:text-marca-700 transition-colors [overflow-wrap:anywhere] line-clamp-2"
+                className="text-corpo font-medium text-texto hover:text-marca-700 transition-colors [overflow-wrap:anywhere] line-clamp-2"
               >
                 {cliente.nome}
               </Link>
@@ -316,7 +324,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
             </div>
             {/* No celular, valor, prazo e prioridade moram aqui: as colunas deles somem. */}
             <div className="md:hidden shrink-0 text-right">
-              <span className="text-base font-bold text-texto numero whitespace-nowrap">{formatarMoeda(valorTotal)}</span>
+              <span className="text-base font-medium text-texto numero whitespace-nowrap">{formatarMoeda(valorTotal)}</span>
               {quantos}
             </div>
           </div>
@@ -327,12 +335,12 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
           {acoes(true)}
         </td>
 
-        <td className="hidden md:table-cell px-3 py-3 align-middle text-right whitespace-nowrap">
-          <span className="text-base font-bold text-texto numero">{formatarMoeda(valorTotal)}</span>
+        <td className="hidden md:table-cell px-3 py-4 align-middle text-right whitespace-nowrap">
+          <span className="text-base font-medium text-texto numero">{formatarMoeda(valorTotal)}</span>
           {quantos}
         </td>
 
-        <td className="hidden md:table-cell px-3 py-3 align-middle whitespace-nowrap">
+        <td className="hidden md:table-cell px-3 py-4 align-middle whitespace-nowrap">
           <div className="flex flex-col items-start gap-1.5">
             {prazo}
             {/* Em tela média não cabe mais uma coluna: a prioridade desce para cá. */}
@@ -340,13 +348,13 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
           </div>
         </td>
 
-        <td className="hidden xl:table-cell px-3 py-3 align-middle whitespace-nowrap">
+        <td className="hidden xl:table-cell px-3 py-4 align-middle whitespace-nowrap">
           {prioridade}
         </td>
 
-        <td className="hidden xl:table-cell px-3 py-3 align-middle text-legenda text-texto-suave whitespace-nowrap">
+        <td className="hidden xl:table-cell px-3 py-4 align-middle text-legenda text-texto-suave whitespace-nowrap">
           {contato?.hoje ? (
-            <span className="inline-flex items-center gap-1.5 font-medium text-marca-700">
+            <span className="inline-flex items-center gap-1.5 font-normal text-marca-700">
               <IconeVerificar className="w-3 h-3" />
               {comMaiuscula(contato.rotulo)}
             </span>
@@ -357,7 +365,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
           )}
         </td>
 
-        <td className="hidden md:table-cell pl-3 pr-5 py-3 align-middle">{acoes(false)}</td>
+        <td className="hidden md:table-cell pl-3 pr-5 py-4 align-middle">{acoes(false)}</td>
       </tr>
 
       {confirmacaoNaLinha && tituloUnico && (
@@ -394,7 +402,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
                   enviado. Some da linha para caber na tabela, mas não pode
                   sumir do produto — e o botão de envio mora ao lado dela. */}
               <div>
-                <p className="text-legenda text-texto-suave font-medium mb-1.5">
+                <p className="text-legenda text-texto-suave font-normal mb-1.5">
                   Mensagem que será enviada
                 </p>
                 <p className="text-corpo text-texto leading-relaxed border-l-2 border-borda-forte pl-3 max-w-3xl">
@@ -421,7 +429,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
               </div>
 
               <div>
-                <p className="text-legenda text-texto-suave font-medium mb-1.5">
+                <p className="text-legenda text-texto-suave font-normal mb-1.5">
                   {titulos.length === 1 ? 'Título em aberto' : 'Títulos em aberto'}
                 </p>
                 <ul className="space-y-1.5 max-w-3xl">
@@ -433,7 +441,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: P
                         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
                             <span
-                              className={`text-corpo font-medium numero ${
+                              className={`text-corpo font-normal numero ${
                                 resolvido ? 'text-texto-fraco line-through' : 'text-texto'
                               }`}
                             >
@@ -563,7 +571,7 @@ function ConfirmacaoDePago({
       className="flex flex-wrap items-center gap-x-3 gap-y-2"
     >
       <p className="text-corpo text-texto">
-        Registrar pagamento de <span className="numero font-semibold">{formatarMoeda(valor)}</span>?{' '}
+        Registrar pagamento de <span className="numero font-medium">{formatarMoeda(valor)}</span>?{' '}
         <span className="text-texto-suave">O título sai da fila de vez.</span>
       </p>
       <div className="flex items-center gap-1.5">
@@ -612,7 +620,7 @@ function FormularioPromessa({
       className="border-t border-borda px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2"
     >
       <label htmlFor={idCampo} className="text-corpo text-texto">
-        Pagamento de <span className="numero font-semibold">{formatarMoeda(valor)}</span> prometido para
+        Pagamento de <span className="numero font-medium">{formatarMoeda(valor)}</span> prometido para
       </label>
       <input
         id={idCampo}

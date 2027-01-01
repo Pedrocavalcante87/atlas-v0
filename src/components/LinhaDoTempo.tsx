@@ -35,7 +35,7 @@ function Fontes({ fontes }: { fontes: string[] }) {
 export default function LinhaDoTempo({ dados }: { dados: Dados }) {
   return (
     <details className="mt-3 group">
-      <summary className="cursor-pointer select-none text-legenda font-medium text-texto-suave hover:text-texto w-fit">
+      <summary className="cursor-pointer select-none text-legenda font-normal text-texto-suave hover:text-texto w-fit">
         De onde veio isto
       </summary>
 
@@ -51,7 +51,7 @@ export default function LinhaDoTempo({ dados }: { dados: Dados }) {
                 <p className="text-legenda text-texto-suave">
                   <span className="numero">{quandoLegivel(e.quando)}</span>
                   {' · '}
-                  <span className="text-texto font-medium">{e.titulo}</span>
+                  <span className="text-texto font-normal">{e.titulo}</span>
                 </p>
                 <ul className="mt-1 space-y-0.5 text-corpo text-texto-suave max-w-3xl break-words">
                   {e.detalhes.map((d) => (
@@ -66,7 +66,7 @@ export default function LinhaDoTempo({ dados }: { dados: Dados }) {
 
         {dados.calculo && (
           <div>
-            <p className="text-legenda font-medium text-texto">Por que está nesta posição da lista</p>
+            <p className="text-legenda font-normal text-texto">Por que está nesta posição da lista</p>
             <ul className="mt-1 space-y-0.5 text-corpo text-texto-suave max-w-3xl">
               {dados.calculo.linhas.map((l) => (
                 <li key={l}>{l}</li>
@@ -77,7 +77,7 @@ export default function LinhaDoTempo({ dados }: { dados: Dados }) {
         )}
 
         <div>
-          <p className="text-legenda font-medium text-texto">O que o Atlas não registrou</p>
+          <p className="text-legenda font-normal text-texto">O que o Atlas não registrou</p>
           <ul className="mt-1 space-y-0.5 text-corpo text-texto-suave max-w-3xl list-disc pl-4">
             {dados.naoSabe.map((n) => (
               <li key={n}>{n}</li>

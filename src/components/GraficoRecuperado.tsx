@@ -40,30 +40,18 @@ export default function GraficoRecuperado({ porDia }: { porDia: DiaRecuperado[] 
   const comPagamento = dias.filter((d) => d.valor > 0).length;
 
   return (
-    <div className="flex-1 flex flex-col">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div>
-          <p className="text-titulo font-bold text-texto">
-            <AnimatedCurrency valor={total} />
-          </p>
-          <p className="text-legenda text-texto-suave">
-            {comPagamento === 0 ? 'nenhum pagamento no período' : `em ${plural(comPagamento, 'dia', 'dias')} com pagamento`}
-          </p>
-        </div>
-        <Seletor
-          compacto
-          rotulo="Período"
-          opcoes={PERIODOS.map((p) => ({ ...p }))}
-          ativa={periodo}
-          onMudar={setPeriodo}
-        />
-      </div>
-      <GraficoDeColunas
-        titulo="Recuperado por dia"
-        unidade="moeda"
-        colunas={dias.map((d) => ({ id: d.dia, nome: formatarDataCurta(d.dia), valor: d.valor, cor: 'bg-marca-500' }))}
-        pontas={[formatarDataCurta(dias[0].dia), 'hoje']}
-      />
-    </div>
+    <GraficoDeColunas
+      titulo="Recuperado por dia"
+      unidade="moeda"
+      resumo={{
+        valor: <AnimatedCurrency valor={total} />,
+        nota: comPagamento === 0 ? 'nenhum pagamento no período' : `em ${plural(comPagamento, 'dia', 'dias')} com pagamento`,
+      }}
+      acoes={
+        <Seletor compacto rotulo="Período" opcoes={PERIODOS.map((p) => ({ ...p }))} ativa={periodo} onMudar={setPeriodo} />
+      }
+      colunas={dias.map((d) => ({ id: d.dia, nome: formatarDataCurta(d.dia), valor: d.valor, cor: 'bg-marca-500' }))}
+      pontas={[formatarDataCurta(dias[0].dia), 'hoje']}
+    />
   );
 }

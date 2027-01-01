@@ -245,7 +245,7 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
         complemento={`${plural(titulos.length, 'título', 'títulos')} · do vencimento mais recente ao mais antigo`}
       >
         {titulos.length === 0 ? (
-          <p className="px-4 py-10 text-center text-corpo text-texto-suave">
+          <p className="px-5 py-10 text-center text-corpo text-texto-suave">
             Nenhum título registrado para este cliente.
           </p>
         ) : (
@@ -257,10 +257,10 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
                 (a, b) => instanteDoBanco(a.data_envio).getTime() - instanteDoBanco(b.data_envio).getTime(),
               );
               return (
-                <li key={titulo.id} className="px-4 py-3.5">
+                <li key={titulo.id} className="px-5 py-3.5">
                   <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                     <div>
-                      <p className="text-destaque font-semibold text-texto numero">{formatarMoeda(titulo.valor)}</p>
+                      <p className="text-destaque font-medium text-texto numero">{formatarMoeda(titulo.valor)}</p>
                       <p className="text-legenda text-texto-suave mt-0.5">
                         Vencimento <span className="numero">{formatarData(titulo.data_vencimento)}</span>
                         {titulo.numero_nota && (
@@ -292,7 +292,7 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
                           <p className="text-legenda text-texto-suave">
                             <span className="numero">{dataHora(inter.data_envio)}</span>
                             {' · '}
-                            <span className={inter.resultado === 'pago' ? 'text-marca-700 font-medium' : 'text-texto'}>
+                            <span className={inter.resultado === 'pago' ? 'text-marca-700 font-normal' : 'text-texto'}>
                               {inter.resultado ? (ROTULO_RESULTADO[inter.resultado] ?? inter.resultado) : 'mensagem enviada'}
                             </span>
                           </p>

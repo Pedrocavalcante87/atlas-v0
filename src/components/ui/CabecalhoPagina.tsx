@@ -34,7 +34,7 @@ export default function CabecalhoPagina({ titulo, descricao, voltar, acoes, icon
           {icone}
         </Placa>
         <div className="min-w-0 flex-1">
-          <h1 className="text-pagina font-bold text-texto">{titulo}</h1>
+          <h1 className="text-pagina font-medium text-texto">{titulo}</h1>
           {descricao && <div className="text-corpo text-texto-suave mt-0.5">{descricao}</div>}
         </div>
         {ilustracao && (
@@ -59,7 +59,7 @@ export default function CabecalhoPagina({ titulo, descricao, voltar, acoes, icon
       )}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-pagina font-bold text-texto break-words">{titulo}</h1>
+          <h1 className="text-pagina font-medium text-texto break-words">{titulo}</h1>
           {descricao && <div className="text-corpo text-texto-suave mt-0.5">{descricao}</div>}
         </div>
         {acoes && <div className="flex flex-wrap items-center gap-2 shrink-0">{acoes}</div>}

@@ -64,9 +64,9 @@ export default function PerguntasDaPrevia({
         <Painel id="situacoes" titulo="Estes títulos ainda são devidos?">
           <div className="divide-y divide-borda">
             {situacoes.map((s) => (
-              <fieldset key={s.chave} className="px-4 py-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
+              <fieldset key={s.chave} className="px-5 py-3 grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
                 <legend className="sr-only">{s.texto}</legend>
-                <p className="text-corpo font-medium text-texto break-words">
+                <p className="text-corpo font-normal text-texto break-words">
                   “{s.texto}”{' '}
                   <span className="font-normal text-texto-suave">{plural(s.quantidade, 'título', 'títulos')}</span>
                 </p>
@@ -94,7 +94,7 @@ export default function PerguntasDaPrevia({
 
       {dataAmbigua && (
         <Painel id="ordem-da-data" titulo={`Que dia é ${dataAmbigua}?`}>
-          <fieldset className="px-4 py-3 flex flex-col gap-1.5">
+          <fieldset className="px-5 py-3 flex flex-col gap-1.5">
             <legend className="sr-only">Ordem de dia e mês na coluna de vencimento</legend>
             <Opcao nome="ordem" marcada={ordemData === 'dmy'} onEscolher={() => setOrdemData('dmy')}>
               Dia {Number(a)} do mês {Number(b)} de {ano} (dia primeiro)

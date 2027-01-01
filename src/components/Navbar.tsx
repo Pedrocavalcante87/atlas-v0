@@ -1,8 +1,10 @@
 'use client';
 
+import { useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Marca from './Marca';
+import { useMarcaDeslizante } from './ui/useMarcaDeslizante';
 import { IconeDados, IconeImportar, IconePromessa, IconeSair } from './ui/Icone';
 
 // ---------------------------------------------------------------------------
@@ -24,12 +26,15 @@ const LINKS = [
 ];
 
 const ITEM =
-  'inline-flex items-center justify-center lg:justify-start gap-2.5 h-11 min-w-11 px-3 rounded-md ' +
+  'relative inline-flex items-center justify-center lg:justify-start gap-2.5 h-11 min-w-11 px-3 rounded-md ' +
   'text-corpo whitespace-nowrap transition-colors';
-const INATIVO = 'font-medium text-casca-texto hover:text-white hover:bg-faixa';
+const INATIVO = 'font-normal text-casca-texto hover:text-white hover:bg-faixa';
 
 export default function Navbar() {
   const pathname = usePathname();
+  const menu = useRef<HTMLElement>(null);
+  const marca = useRef<HTMLSpanElement>(null);
+  useMarcaDeslizante(menu, marca, '[aria-current="page"]', pathname);
 
   return (
     <header
@@ -52,7 +57,13 @@ export default function Navbar() {
         </span>
       </Link>
 
-      <nav aria-label="Principal" className="flex lg:flex-col gap-1">
+      <nav ref={menu} aria-label="Principal" className="relative flex lg:flex-col gap-1">
+        <span
+          ref={marca}
+          aria-hidden
+          className="absolute left-0 top-0 rounded-md bg-casca-ativa opacity-0
+                     motion-safe:data-pronta:transition-[transform,width] duration-280 ease-out"
+        />
         {LINKS.map(({ href, rotulo, Icone }) => {
           const ativo = href === '/' ? pathname === '/' : pathname.startsWith(href);
           return (
@@ -60,7 +71,7 @@ export default function Navbar() {
               key={href}
               href={href}
               aria-current={ativo ? 'page' : undefined}
-              className={`${ITEM} ${ativo ? 'font-semibold text-white bg-casca-ativa' : INATIVO}`}
+              className={`${ITEM} ${ativo ? 'font-medium text-white' : INATIVO}`}
             >
               <Icone className="w-4.5 h-4.5 shrink-0" />
               <span className={ativo ? 'max-[22.4rem]:sr-only' : 'sr-only sm:not-sr-only'}>{rotulo}</span>

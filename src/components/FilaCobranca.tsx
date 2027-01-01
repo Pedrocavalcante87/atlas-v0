@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import { ClienteAgrupado } from '@/types';
 import { paraBusca, plural } from '@/lib/format';
+import { passaNoFiltro, type FiltroDaFila } from '@/lib/filtro-da-fila';
 import { niveisDePrioridade } from '@/lib/nivel-de-prioridade';
 import ClienteLinha from './ClienteLinha';
+import { useRecorte } from './RecorteDaFila';
 import { Botao } from './ui/Botao';
 import Seletor from './ui/Seletor';
 import { IconeBusca } from './ui/Icone';
@@ -47,41 +49,43 @@ interface Props {
   hoje: string;
 }
 
-type Filtro = 'todos' | 'vencidos' | 'hoje' | 'a-vencer';
-
-// O cliente entra pelo título MAIS atrasado dele, e por isso em um filtro só:
-// os três somam "Todos".
-const FILTROS: { id: Filtro; rotulo: string; cor?: string; aceita: (diasAtrasoMax: number) => boolean }[] = [
-  { id: 'todos', rotulo: 'Todos', aceita: () => true },
-  { id: 'vencidos', rotulo: 'Vencidos', cor: 'bg-risco-500', aceita: (d) => d > 0 },
-  { id: 'hoje', rotulo: 'Vencem hoje', cor: 'bg-atencao-500', aceita: (d) => d === 0 },
-  { id: 'a-vencer', rotulo: 'A vencer', cor: 'bg-breve-500', aceita: (d) => d < 0 },
+// `soQuandoAberto`: recorte que se abre clicando num valor lá em cima. Só vira
+// opção enquanto está ativo, para a barra de filtros continuar curta.
+const FILTROS: { id: FiltroDaFila; rotulo: string; cor?: string; soQuandoAberto?: boolean }[] = [
+  { id: 'todos', rotulo: 'Todos' },
+  { id: 'vencidos', rotulo: 'Vencidos', cor: 'bg-risco-500' },
+  { id: 'atraso-longo', rotulo: 'Mais de 7 dias', cor: 'bg-risco-500', soQuandoAberto: true },
+  { id: 'atraso-leve', rotulo: '1 a 7 dias', cor: 'bg-atencao-500', soQuandoAberto: true },
+  { id: 'hoje', rotulo: 'Vencem hoje', cor: 'bg-atencao-500' },
+  { id: 'a-vencer', rotulo: 'A vencer', cor: 'bg-breve-500' },
 ];
 
-const TH = 'px-3 py-2.5 text-legenda font-medium text-texto-suave whitespace-nowrap';
+const TH = 'px-3 py-2.5 text-legenda font-normal text-texto-suave whitespace-nowrap';
 
 export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
-  const [filtro, setFiltro] = useState<Filtro>('todos');
+  const { filtro, setFiltro } = useRecorte();
   const [busca, setBusca] = useState('');
 
-  const aceita = FILTROS.find((f) => f.id === filtro)!.aceita;
   const niveis = niveisDePrioridade(grupos);
   const termo = paraBusca(busca);
   const visiveis = new Set(
     grupos
-      .filter((g) => aceita(g.diasAtrasoMax) && paraBusca(g.cliente.nome).includes(termo))
+      .filter((g) => passaNoFiltro(filtro, g.titulos) && paraBusca(g.cliente.nome).includes(termo))
       .map((g) => g.cliente.id),
   );
+
+  // O primeiro à vista que ainda falta: o único botão em verde cheio da lista.
+  const proximo = grupos.find((g) => visiveis.has(g.cliente.id) && !contatos[g.cliente.id]?.hoje)?.cliente.id;
 
   return (
     <section
       aria-labelledby="fila-titulo"
       className="bg-superficie border border-borda rounded-lg shadow-painel overflow-hidden"
     >
-      <header className="px-4 pt-4 pb-3.5 space-y-3.5">
+      <header className="px-5 pt-5 pb-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1 basis-72">
-            <h2 id="fila-titulo" className="text-titulo font-semibold text-texto">
+            <h2 id="fila-titulo" className="text-titulo font-medium text-texto">
               Quem cobrar primeiro
             </h2>
             <p className="text-legenda text-texto-suave">
@@ -97,7 +101,7 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               placeholder="Buscar cliente"
-              className="w-full h-11 sm:h-9 pl-9 pr-3 rounded-md border border-borda-forte bg-superficie
+              className="w-full h-11 sm:h-9 pl-9 pr-4 rounded-full border border-borda-forte bg-superficie
                          text-base sm:text-corpo text-texto placeholder:text-texto-suave"
             />
           </label>
@@ -108,14 +112,14 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
           ativa={filtro}
           onMudar={setFiltro}
           className="grid grid-cols-2 sm:inline-flex"
-          opcoes={FILTROS.map((f) => ({
+          opcoes={FILTROS.filter((f) => !f.soQuandoAberto || f.id === filtro).map((f) => ({
             id: f.id,
             rotulo: (
               <>
                 {f.cor && <span aria-hidden className={`w-2 h-2 shrink-0 rounded-full ${f.cor}`} />}
                 {f.rotulo}
-                <span className="numero font-medium text-texto-suave">
-                  {grupos.filter((g) => f.aceita(g.diasAtrasoMax)).length}
+                <span className="numero font-normal text-texto-suave">
+                  {grupos.filter((g) => passaNoFiltro(f.id, g.titulos)).length}
                 </span>
               </>
             ),
@@ -177,6 +181,7 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
               contato={contatos[grupo.cliente.id] ?? null}
               hoje={hoje}
               nivel={niveis.get(grupo.cliente.id)!}
+              proximo={grupo.cliente.id === proximo}
               visivel={visiveis.has(grupo.cliente.id)}
             />
           ))}

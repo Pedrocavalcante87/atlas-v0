@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 622 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 630 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 622 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 630 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -127,7 +127,8 @@ No celular aparecem só **Em aberto** e **Recuperado**, depois da fila: os outro
 cartão de abertura. As definições moram em `lib/resumo-do-dia.ts` (testadas).
 
 **Gráficos**, logo abaixo dos indicadores (no celular, depois da fila). Contam tudo o que está em
-aberto, não só a fila de hoje. Passe o cursor, toque ou use as setas do teclado para ver o valor exato:
+aberto, não só a fila de hoje. Passe o cursor, toque ou use as setas do teclado: o número acima do gráfico
+vira o valor daquele ponto:
 
 - **Evolução da carteira**: quanto estava em aberto e quanto já tinha vencido no fim de cada dia, até 90
   dias. Começa no primeiro dia que dá para provar: se títulos foram apagados, os dias anteriores ficam
@@ -139,6 +140,9 @@ aberto, não só a fila de hoje. Passe o cursor, toque ou use as setas do teclad
 
 **Abaixo da fila**: **Histórico de cobranças** (clientes cobrados por dia nos últimos 30 dias, pelos
 envios registrados) e **Quem mais deve** (os cinco clientes com o maior valor em aberto).
+
+**Clicar num valor mostra de quem ele é.** Cada parte do total de hoje e os cards Vencidos, Vencem hoje e
+A vencer filtram a lista e levam até ela.
 
 **Os números contam até o valor** ao abrir a tela e quando mudam. É só apresentação: o valor exato está
 na página desde o início, e quem pediu menos movimento no sistema o vê direto.
@@ -165,7 +169,8 @@ cobrança (envio, promessa, sem resposta, pago). Cada lado é uma leitura própr
 bloco diz que não carregou, e a fila continua funcionando.
 
 **Ordem da fila** ("Quem cobrar primeiro"). Os filtros **Todos, Vencidos, Vencem hoje e A vencer** e a
-busca por nome só escondem linhas, nunca mudam a ordem:
+busca por nome só escondem linhas, nunca mudam a ordem. Um cliente aparece em cada filtro em que tem algum título, então
+as contagens podem somar mais que "Todos":
 
 - **Vencidos**, primeiro: títulos já passados do vencimento, ordenados por prioridade (quem está há mais tempo com valor maior aparece primeiro).
 - **Vencem hoje e a vencer**, depois: títulos que vencem hoje ou em até 3 dias, ordenados pelo mais próximo do vencimento.
@@ -578,7 +583,7 @@ banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 622 casos em 28 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 630 casos em 29 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -723,7 +728,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 28 arquivos, 622 casos — deve passar em ~2s
+npm run test        # 29 arquivos, 630 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -733,7 +738,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  622 passed (622)
+      Tests  630 passed (630)
 ```
 
 ### 1. Testes automatizados
@@ -765,7 +770,8 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 | `src/lib/evolucao-da-carteira.test.ts` | 8 | Saldo em aberto e vencido por dia: desde quando dá para provar, e o último dia igual aos indicadores |
 | `src/lib/cobrancas-por-dia.test.ts` | 1 | Clientes cobrados por dia, um por número, no fuso da empresa |
 | `src/lib/contagem.test.ts` | 11 | O número animado termina no valor exato, sem passar dele nem mostrar fração de centavo |
-| `src/lib/grafico.test.ts` | 10 | Marcas do eixo, traço da linha e ponto sob o cursor |
+| `src/lib/grafico.test.ts` | 11 | Marcas do eixo, curva que não passa dos valores e ponto sob o cursor |
+| `src/lib/filtro-da-fila.test.ts` | 7 | Quem aparece em cada filtro da lista, inclusive com títulos em prazos diferentes |
 | `src/lib/credenciais.test.ts` | 9 | Normalização de e-mail e derivação do segredo de sessão a partir das duas partes |
 | `src/lib/rate-limit.test.ts` | 9 | Contagem dentro da janela, expiração e expurgo de entradas velhas (o "agora" é parâmetro, então o teste acerta o relógio) |
 
@@ -1015,7 +1021,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 622/622 |
+| 1 | Suíte automatizada verde | `npm run test` → 630/630 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -1065,6 +1071,8 @@ src/
 │   ├── GraficoRecuperado.tsx  # Pagamentos por dia, com período
 │   ├── HistoricoDeCobrancas.tsx # Clientes cobrados por dia (leitura própria)
 │   ├── MaioresDevedores.tsx   # Quem mais deve
+│   ├── DivisaoPorPrazo.tsx    # O total por prazo, clicável
+│   ├── RecorteDaFila.tsx      # Filtro da lista, compartilhado com os cards
 │   ├── graficos/              # Linhas, colunas, dica e estado vazio, sem biblioteca
 │   ├── ClienteLinha.tsx       # Linha do cliente: totais, último contato, ações e expansão com os títulos
 │   ├── Avisos.tsx             # Avisos flutuantes de registro (provedor no layout)
@@ -1080,6 +1088,7 @@ src/
 │   ├── carteira.ts            # Tudo em aberto, por vencimento e por cliente
 │   ├── evolucao-da-carteira.ts # Saldo por dia, só nos dias que dá para provar
 │   ├── cobrancas-por-dia.ts   # Clientes cobrados por dia, da trilha
+│   ├── filtro-da-fila.ts      # Quem aparece em cada filtro
 │   ├── contagem.ts, grafico.ts # Quadros do número animado e geometria dos gráficos
 │   ├── recuperacao.ts         # Apuração da receita recuperada, total e por dia
 │   ├── csv-import.ts          # Aliases de coluna, normalização, validação e plano de importação

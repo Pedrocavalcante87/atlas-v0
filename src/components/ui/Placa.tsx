@@ -17,7 +17,7 @@ const TONS: Record<TomPlaca, string> = {
   neutro: 'bg-superficie-afundada text-tinta-700',
 };
 
-const TAMANHOS = { sm: 'w-8 h-8 rounded-md', md: 'w-10 h-10 rounded-md', lg: 'w-14 h-14 rounded-lg' };
+const TAMANHOS = { sm: 'w-9 h-9 rounded-full', md: 'w-10 h-10 rounded-full', lg: 'w-14 h-14 rounded-full' };
 
 export default function Placa({
   tom = 'neutro',

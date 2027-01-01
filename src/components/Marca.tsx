@@ -48,7 +48,7 @@ export default function Marca({ apenasSimbolo = false, escura = false, className
         // 15px dão ao conjunto altura suficiente para ancorar a barra — em
         // 18px/15px a marca competia de igual para igual com os links de
         // navegação e nada liderava.
-        <span className={`font-semibold ${escura ? 'text-titulo' : 'text-destaque'} tracking-[-0.025em] leading-none`}>
+        <span className={`font-medium ${escura ? 'text-titulo' : 'text-destaque'} tracking-[-0.025em] leading-none`}>
           Atlas
         </span>
       )}

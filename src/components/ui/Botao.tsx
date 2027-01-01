@@ -11,7 +11,7 @@ import { IconeCarregando } from './Icone';
 // este arquivo, não caçar `bg-emerald-600` em seis lugares.
 // ---------------------------------------------------------------------------
 
-export type VarianteBotao = 'primario' | 'secundario' | 'sutil' | 'perigo';
+export type VarianteBotao = 'primario' | 'suave' | 'secundario' | 'sutil' | 'perigo';
 export type TamanhoBotao = 'sm' | 'md' | 'lg' | 'xl';
 
 const VARIANTES: Record<VarianteBotao, string> = {
@@ -22,6 +22,13 @@ const VARIANTES: Record<VarianteBotao, string> = {
     'bg-marca-700 text-white border border-marca-800 ' +
     'shadow-[inset_0_1px_0_0_rgb(255_255_255/0.12)] ' +
     'hover:bg-marca-800 active:bg-marca-900 active:shadow-none',
+  // A mesma ação do primário, repetida em lista: tingida em repouso, cheia sob
+  // o cursor (o do botão ou o da linha, que marca `group/linha`).
+  suave:
+    'bg-marca-50 text-marca-800 border border-marca-100 ' +
+    'hover:bg-marca-700 hover:text-white hover:border-marca-800 ' +
+    'md:group-hover/linha:bg-marca-700 md:group-hover/linha:text-white md:group-hover/linha:border-marca-800 ' +
+    'focus-visible:bg-marca-700 focus-visible:text-white active:bg-marca-900',
   secundario:
     'bg-superficie text-texto border border-borda-forte ' +
     'hover:bg-superficie-sutil hover:border-tinta-400 active:bg-superficie-afundada',
@@ -41,8 +48,8 @@ const VARIANTES: Record<VarianteBotao, string> = {
 // propósito. Botão grande com letra grande vira banner — o que muda entre os
 // tamanhos é a área de clique e o peso na composição, não o volume do texto.
 const TAMANHOS: Record<TamanhoBotao, string> = {
-  sm: 'h-9 px-3 text-legenda gap-1.5',
-  md: 'h-10 px-4 text-corpo gap-2',
+  sm: 'h-9 px-4 text-legenda gap-1.5',
+  md: 'h-10 px-5 text-corpo gap-2',
   lg: 'h-11 px-5 text-base gap-2',
   // Só a ação única de uma tela sem mais nada — hoje, "Entrar". Aqui o texto
   // cresce junto porque o botão é a composição, não um item dela.
@@ -50,7 +57,7 @@ const TAMANHOS: Record<TamanhoBotao, string> = {
 };
 
 const BASE =
-  'inline-flex items-center justify-center rounded-md font-semibold leading-none ' +
+  'inline-flex items-center justify-center rounded-full font-medium leading-none ' +
   // Tracking levemente fechado: em peso 600 e caixa baixa, o rótulo curto de
   // um botão abre demais e perde a leitura como bloco único.
   'tracking-[-0.006em] whitespace-nowrap ' +

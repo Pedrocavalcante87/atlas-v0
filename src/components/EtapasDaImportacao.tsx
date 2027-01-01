@@ -43,7 +43,7 @@ export default function EtapasDaImportacao({ atual }: { atual: 1 | 2 | 3 | 4 }) 
                 <Simbolo />
               </span>
               <span>
-                <span className={`block text-corpo font-semibold ${ativa || feita ? 'text-texto' : 'text-texto-suave'}`}>
+                <span className={`block text-corpo font-medium ${ativa || feita ? 'text-texto' : 'text-texto-suave'}`}>
                   {n}. {titulo}
                   {feita && <span className="sr-only"> (feita)</span>}
                 </span>

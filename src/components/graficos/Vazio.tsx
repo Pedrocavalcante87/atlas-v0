@@ -11,7 +11,7 @@ export default function Vazio({ titulo, children }: { titulo: string; children: 
       <span aria-hidden className="grid place-items-center w-9 h-9 rounded-full bg-superficie border border-borda text-texto-suave">
         <IconeInfo />
       </span>
-      <p className="mt-3 text-corpo font-semibold text-texto">{titulo}</p>
+      <p className="mt-3 text-corpo font-medium text-texto">{titulo}</p>
       <p className="mt-1 text-legenda text-texto-suave max-w-72 text-pretty">{children}</p>
     </div>
   );

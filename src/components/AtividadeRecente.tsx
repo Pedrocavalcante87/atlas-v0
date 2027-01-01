@@ -61,14 +61,14 @@ const RESULTADO: Record<string, { tom: TomBadge; rotulo: string }> = {
 
 function Indisponivel({ oQue }: { oQue: string }) {
   return (
-    <p className="px-4 py-3 text-corpo text-risco-700" role="status">
+    <p className="px-5 py-3 text-corpo text-risco-700" role="status">
       Não foi possível carregar {oQue} agora. A lista do dia não depende disso.
     </p>
   );
 }
 
 function Vazio({ children }: { children: ReactNode }) {
-  return <p className="px-4 py-3 text-corpo text-texto-suave">{children}</p>;
+  return <p className="px-5 py-3 text-corpo text-texto-suave">{children}</p>;
 }
 
 export default function AtividadeRecente({
@@ -90,12 +90,12 @@ export default function AtividadeRecente({
             {registros.itens.map((r) => {
               const resultado = r.resultado ? RESULTADO[r.resultado] : null;
               return (
-                <li key={r.id} className="flex items-center gap-3 px-4 py-2.5">
+                <li key={r.id} className="flex items-center gap-3 px-5 py-2.5">
                   <span className="grid place-items-center w-8 h-8 shrink-0 rounded-md bg-superficie-afundada text-texto-suave">
                     <IconeWhatsApp className="w-3.5 h-3.5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-corpo font-medium text-texto truncate">
+                    <p className="text-corpo font-normal text-texto truncate">
                       {r.clienteId ? (
                         <Link href={`/clientes/${r.clienteId}`} className="hover:underline underline-offset-2">
                           {r.nome}
@@ -141,12 +141,12 @@ export default function AtividadeRecente({
             {importacoes.itens.map((imp) => {
               const estado = ESTADO_IMPORTACAO[imp.status];
               return (
-                <li key={imp.id} className="flex items-center gap-3 px-4 py-2.5">
+                <li key={imp.id} className="flex items-center gap-3 px-5 py-2.5">
                   <span className="grid place-items-center w-8 h-8 shrink-0 rounded-md bg-superficie-afundada text-texto-suave">
                     <IconeArquivo className="w-3.5 h-3.5" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-corpo font-medium text-texto truncate">
+                    <p className="text-corpo font-normal text-texto truncate">
                       {imp.arquivo} {estado && <Badge tom={estado.tom}>{estado.rotulo}</Badge>}
                     </p>
                     <p className="text-legenda text-texto-suave">

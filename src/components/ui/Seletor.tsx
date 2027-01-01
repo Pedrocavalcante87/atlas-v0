@@ -1,6 +1,7 @@
 'use client';
 
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { useMarcaDeslizante } from './useMarcaDeslizante';
 
 // ---------------------------------------------------------------------------
 // Escolha de uma entre poucas opções (filtro da fila, período do gráfico). A
@@ -35,41 +36,19 @@ export default function Seletor<T extends string>({
 }: Props<T>) {
   const caixa = useRef<HTMLDivElement>(null);
   const marca = useRef<HTMLSpanElement>(null);
-
-  useLayoutEffect(() => {
-    const el = caixa.current!;
-    const m = marca.current!;
-    const medir = () => {
-      const b = el.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (!b) return;
-      m.style.width = `${b.offsetWidth}px`;
-      m.style.height = `${b.offsetHeight}px`;
-      m.style.transform = `translate(${b.offsetLeft}px, ${b.offsetTop}px)`;
-      m.style.opacity = '1';
-    };
-    medir();
-    // Liga a transição só depois da primeira posição: senão a marca nasceria
-    // voando do canto. Também vale para a quebra de linha ao girar o celular.
-    const id = requestAnimationFrame(() => (m.dataset.pronta = ''));
-    const ro = new ResizeObserver(medir);
-    ro.observe(el);
-    return () => {
-      cancelAnimationFrame(id);
-      ro.disconnect();
-    };
-  }, [ativa, opcoes.length]);
+  useMarcaDeslizante(caixa, marca, '[aria-pressed="true"]', `${ativa} ${opcoes.length}`);
 
   return (
     <div
       ref={caixa}
       role="group"
       aria-label={rotulo}
-      className={`relative p-1 rounded-md bg-superficie-afundada ${className}`}
+      className={`relative p-1 rounded-3xl bg-superficie-afundada ${className}`}
     >
       <span
         ref={marca}
         aria-hidden
-        className="absolute left-0 top-0 rounded-sm bg-superficie shadow-painel opacity-0
+        className="absolute left-0 top-0 rounded-full bg-superficie shadow-painel opacity-0
                    motion-safe:data-pronta:transition-[transform,width] duration-200 ease-out"
       />
       {opcoes.map((o) => {
@@ -80,9 +59,9 @@ export default function Seletor<T extends string>({
             type="button"
             aria-pressed={ativo}
             onClick={() => onMudar(o.id)}
-            className={`relative inline-flex items-center justify-center gap-2 px-3 rounded-sm text-legenda whitespace-nowrap
+            className={`relative inline-flex items-center justify-center gap-2 px-3.5 rounded-full text-legenda whitespace-nowrap
                         transition-colors duration-150 cursor-pointer ${compacto ? 'h-9 sm:h-7' : 'h-10 sm:h-8'} ${
-                          ativo ? 'font-semibold text-texto' : 'font-medium text-texto-suave hover:text-texto'
+                          ativo ? 'font-medium text-texto' : 'font-normal text-texto-suave hover:text-texto'
                         }`}
           >
             {o.rotulo}

@@ -238,7 +238,7 @@ export default function DadosPage() {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" role="status">
                 <span className="sr-only">Carregando os números…</span>
                 {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="bg-superficie border border-borda rounded-lg shadow-painel px-4 py-4 motion-safe:animate-pulse">
+                  <div key={i} className="bg-superficie border border-borda rounded-lg shadow-painel px-5 py-4 motion-safe:animate-pulse">
                     <div className="h-3 bg-superficie-afundada rounded-sm w-2/3 mb-2.5" />
                     <div className="h-6 bg-superficie-afundada rounded-sm w-1/2" />
                   </div>
@@ -393,14 +393,14 @@ function AcaoPerigo({
   }
 
   return (
-    <div className="px-4 py-4">
+    <div className="px-5 py-4">
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="flex gap-3 min-w-0 flex-1 sm:items-center">
           <Placa tom="risco" tamanho="md">
             {icone}
           </Placa>
           <div className="min-w-0 flex-1">
-          <p className="text-base font-semibold text-texto">{titulo}</p>
+          <p className="text-base font-medium text-texto">{titulo}</p>
           <p className="text-corpo text-texto-suave mt-0.5 leading-relaxed max-w-2xl">{descricao}</p>
           {indisponivel && !confirmando && <p className="text-legenda text-texto-suave mt-1.5">{indisponivel}</p>}
           </div>
@@ -420,7 +420,7 @@ function AcaoPerigo({
           onKeyDown={cancelarComEsc}
           className="mt-3 rounded-md border border-risco-200 bg-risco-50 px-3.5 py-3 space-y-3"
         >
-          <p className="text-corpo font-semibold text-risco-700">{impacto} Não há como desfazer.</p>
+          <p className="text-corpo font-medium text-risco-700">{impacto} Não há como desfazer.</p>
           {exigeFrase && (
             <div className="space-y-1.5">
               <label htmlFor={idFrase} className="block text-corpo text-risco-700">

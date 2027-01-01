@@ -902,7 +902,11 @@ e aprovado no mesmo dia ("faça o que você recomenda").
   (`lib/evolucao-da-carteira.ts`); nos outros casos, estado vazio. Uma foto diária do saldo acabaria com
   o limite, mas pede tabela e job: fica para quando alguém sentir falta. **[ABERTO]**
 - **[FATO]** A referência pedida (Clerio, no Behance) não pôde ser aberta do ambiente de execução. A
-  rodada seguiu o texto da especificação.
+  terceira rodada seguiu o texto da especificação; as capturas vieram depois.
+- **[DECISÃO]** Refino a partir das capturas, no mesmo dia. O que o usuário destacou: refino, gráficos,
+  transições suaves e muita interação. Entraram letra mais leve, cantos largos, o total em régua de
+  traços, valores que filtram a lista e gráficos cujo número segue o cursor. Ficaram fora o azul, a
+  navegação em abas por cliente e o assistente de IA que aparecem nela.
 - **[DECISÃO]** O teste público (`/testar`) só é publicado com este visual.
 - **[HIPÓTESE]** O visual novo ajuda a vender. Como testar: a reação de quem abrir `/testar` e de
   quem vir a lista do dia numa demonstração.
