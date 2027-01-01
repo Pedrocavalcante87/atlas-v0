@@ -66,7 +66,7 @@ export default function Aviso({ tom = 'neutro', titulo, children, acao, papel, c
   return (
     <div
       role={papel ?? (tom === 'risco' ? 'alert' : undefined)}
-      className={`flex gap-2.5 rounded-md border px-3.5 py-3 ${t.caixa} ${className}`}
+      className={`flex gap-2.5 rounded-md border px-4 py-3.5 ${t.caixa} ${className}`}
     >
       <Icone className={`w-4 h-4 mt-0.5 shrink-0 ${t.icone}`} />
       <div className="min-w-0 flex-1">

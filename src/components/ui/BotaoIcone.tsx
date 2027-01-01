@@ -22,11 +22,19 @@ const TONS: Record<TomAcao, string> = {
 };
 
 const BASE =
-  'inline-flex items-center justify-center w-8 h-8 rounded-md border border-transparent ' +
-  'text-texto-fraco transition-colors duration-100 cursor-pointer ' +
+  'inline-flex items-center justify-center rounded-md border ' +
+  'transition-colors duration-100 cursor-pointer ' +
   'disabled:opacity-40 disabled:pointer-events-none';
 
+// Contornado é o da linha da fila, ao lado do botão "Cobrar": sem borda ele
+// parecia enfeite, não botão. No celular cresce até 44px, o alvo de toque.
+const FORMAS = {
+  livre: 'w-8 h-8 border-transparent text-texto-fraco',
+  contornado: 'w-11 h-11 sm:w-9 sm:h-9 border-borda-forte bg-superficie text-tinta-700',
+};
+
 interface Comuns {
+  forma?: keyof typeof FORMAS;
   rotulo: string;
   tom?: TomAcao;
   children: ReactNode;
@@ -35,9 +43,9 @@ interface Comuns {
 
 type PropsBotao = Comuns & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'title'>;
 
-export function BotaoIcone({ rotulo, tom = 'neutro', className = '', children, ...props }: PropsBotao) {
+export function BotaoIcone({ rotulo, tom = 'neutro', forma = 'livre', className = '', children, ...props }: PropsBotao) {
   return (
-    <button aria-label={rotulo} title={rotulo} className={`${BASE} ${TONS[tom]} ${className}`} {...props}>
+    <button aria-label={rotulo} title={rotulo} className={`${BASE} ${FORMAS[forma]} ${TONS[tom]} ${className}`} {...props}>
       {children}
     </button>
   );
@@ -46,9 +54,9 @@ export function BotaoIcone({ rotulo, tom = 'neutro', className = '', children, .
 type PropsLink = Comuns & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'className' | 'title'>;
 
 /** Mesma aparência, elemento `<a>` — para `wa.me` e `tel:`. */
-export function LinkIcone({ rotulo, tom = 'neutro', className = '', children, ...props }: PropsLink) {
+export function LinkIcone({ rotulo, tom = 'neutro', forma = 'livre', className = '', children, ...props }: PropsLink) {
   return (
-    <a aria-label={rotulo} title={rotulo} className={`${BASE} ${TONS[tom]} ${className}`} {...props}>
+    <a aria-label={rotulo} title={rotulo} className={`${BASE} ${FORMAS[forma]} ${TONS[tom]} ${className}`} {...props}>
       {children}
     </a>
   );

@@ -14,10 +14,10 @@ import type { Categoria } from '@/types';
 export type TomBadge = 'risco' | 'atencao' | 'marca' | 'neutro';
 
 const TONS: Record<TomBadge, string> = {
-  risco: 'bg-risco-50 text-risco-700 border-risco-200',
-  atencao: 'bg-atencao-50 text-atencao-700 border-atencao-200',
-  marca: 'bg-marca-50 text-marca-700 border-marca-200',
-  neutro: 'bg-superficie-afundada text-texto-suave border-borda',
+  risco: 'bg-risco-100 text-risco-700',
+  atencao: 'bg-atencao-100 text-atencao-700',
+  marca: 'bg-marca-100 text-marca-800',
+  neutro: 'bg-superficie-afundada text-tinta-700',
 };
 
 /** A categoria de urgência do domínio decide o tom. Fonte única desta tradução. */
@@ -36,7 +36,7 @@ interface Props {
 export default function Badge({ tom = 'neutro', children, className = '' }: Props) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-micro font-medium leading-none whitespace-nowrap ${TONS[tom]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-sm px-2 py-1 text-micro font-semibold leading-none whitespace-nowrap ${TONS[tom]} ${className}`}
     >
       {children}
     </span>

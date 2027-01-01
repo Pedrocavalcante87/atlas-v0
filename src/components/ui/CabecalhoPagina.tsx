@@ -10,7 +10,7 @@ import { IconeVoltar } from './Icone';
 // nem tinham `h1`, o que deixava o leitor de tela sem o nome da página.
 //
 // `voltar` é para telas que não estão na navegação (o histórico do cliente,
-// aberto a partir da fila). Tela que está na barra superior não precisa: o
+// aberto a partir da fila). Tela que está na navegação não precisa: o
 // link repetiria a navegação que já está à vista.
 // ---------------------------------------------------------------------------
 
@@ -23,7 +23,7 @@ interface Props {
 
 export default function CabecalhoPagina({ titulo, descricao, voltar, acoes }: Props) {
   return (
-    <header className="mb-6">
+    <header className="mb-5">
       {voltar && (
         <Link
           href={voltar.href}
@@ -33,9 +33,9 @@ export default function CabecalhoPagina({ titulo, descricao, voltar, acoes }: Pr
           {voltar.rotulo}
         </Link>
       )}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-titulo font-semibold text-texto break-words">{titulo}</h1>
+          <h1 className="text-pagina font-bold text-texto break-words">{titulo}</h1>
           {descricao && <div className="text-corpo text-texto-suave mt-0.5">{descricao}</div>}
         </div>
         {acoes && <div className="flex flex-wrap items-center gap-2 shrink-0">{acoes}</div>}

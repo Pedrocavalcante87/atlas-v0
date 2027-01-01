@@ -78,7 +78,7 @@ export default function TesteDePlanilha() {
 
   if (!arquivo || !ensaio || etapa.tipo !== 'aberto') {
     return (
-      <div className="max-w-2xl space-y-4">
+      <div className="space-y-4">
         <Aviso titulo="A sua planilha não sai deste aparelho">
           A leitura acontece aqui no navegador. Nenhum nome, telefone ou valor é enviado ou guardado, nenhuma mensagem é
           mandada, e fechar a página apaga tudo.

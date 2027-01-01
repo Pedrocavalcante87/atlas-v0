@@ -10,6 +10,7 @@ import Painel from '@/components/ui/Painel';
 import Aviso from '@/components/ui/Aviso';
 import KpiCard from '@/components/ui/KpiCard';
 import { Botao, estiloBotao } from '@/components/ui/Botao';
+import { IconeAlerta, IconeArquivo, IconeDados, IconePago, IconePessoas } from '@/components/ui/Icone';
 import ImportacoesRecentes from '@/components/ImportacoesRecentes';
 
 interface Stats {
@@ -205,21 +206,23 @@ export default function DadosPage() {
             ) : stats ? (
               <>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <KpiCard rotulo="Clientes" valor={stats.clientes} nota="cadastrados" />
-                  <KpiCard rotulo="Títulos em aberto" valor={stats.titulosAbertos} nota="inclui promessa e sem resposta" />
-                  <KpiCard rotulo="Títulos pagos" valor={stats.titulosConcluidos} nota="único estado que encerra um título" />
-                  <KpiCard rotulo="Total de títulos" valor={stats.titulos} nota="abertos e pagos" />
+                  <KpiCard rotulo="Clientes" icone={<IconePessoas />} valor={stats.clientes} nota="cadastrados" />
+                  <KpiCard rotulo="Títulos em aberto" icone={<IconeArquivo />} valor={stats.titulosAbertos} nota="inclui promessa e sem resposta" />
+                  <KpiCard rotulo="Títulos pagos" icone={<IconePago />} valor={stats.titulosConcluidos} nota="único estado que encerra um título" />
+                  <KpiCard rotulo="Total de títulos" icone={<IconeDados />} valor={stats.titulos} nota="abertos e pagos" />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {/* Mesma conta da lista do dia (diasAtraso > 0). */}
                   <KpiCard
                     rotulo="Valor vencido"
+                    icone={<IconeAlerta />}
                     valor={formatarMoeda(stats.valorVencido)}
                     tom={stats.valorVencido > 0 ? 'risco' : 'neutro'}
                     nota="só o que já venceu — igual à lista do dia"
                   />
                   <KpiCard
                     rotulo="Total em aberto"
+                    icone={<IconeArquivo />}
                     valor={formatarMoeda(stats.valorAberto)}
                     nota="inclui o que ainda vai vencer"
                   />
@@ -227,6 +230,7 @@ export default function DadosPage() {
                       afirmação falsa sobre dinheiro. */}
                   <KpiCard
                     rotulo="Recuperado"
+                    icone={<IconePago />}
                     valor={stats.valorRecuperado === null ? '—' : formatarMoeda(stats.valorRecuperado)}
                     tom={stats.valorRecuperado ? 'marca' : 'neutro'}
                     nota={

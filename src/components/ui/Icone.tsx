@@ -34,6 +34,46 @@ export function IconeWhatsApp({ className = 'w-4 h-4' }: PropsIcone) {
   );
 }
 
+/** Barras — a tela de dados e números da carteira. */
+export function IconeDados({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M3 13V8.5M8 13V3M13 13V6" />
+    </svg>
+  );
+}
+
+/** Lupa — campo de busca. */
+export function IconeBusca({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <circle cx="7" cy="7" r="4.3" />
+      <path d="m10.2 10.2 3.2 3.2" />
+    </svg>
+  );
+}
+
+/** Relógio — o que ainda vai vencer. */
+export function IconeRelogio({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <circle cx="8" cy="8" r="5.8" />
+      <path d="M8 4.8V8l2.2 1.4" />
+    </svg>
+  );
+}
+
+/** Clientes cadastrados. */
+export function IconePessoas({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <circle cx="6" cy="5.2" r="2.4" />
+      <path d="M1.8 13.2c0-2.4 1.9-4 4.2-4s4.2 1.6 4.2 4" />
+      <path d="M10.6 3.1a2.4 2.4 0 0 1 0 4.2M12 9.7c1.3.6 2.2 1.8 2.2 3.5" />
+    </svg>
+  );
+}
+
 /** Telefone — abre o discador com `tel:`. */
 export function IconeTelefone({ className = 'w-4 h-4' }: PropsIcone) {
   return (

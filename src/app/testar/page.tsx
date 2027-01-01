@@ -12,15 +12,21 @@ export const metadata: Metadata = {
 
 export default function TestarPage() {
   return (
-    <Pagina>
-      <div className="mb-6 text-marca-700">
-        <Marca />
-      </div>
-      <CabecalhoPagina
-        titulo="Teste com a sua planilha"
-        descricao="Veja se o Atlas lê certo a sua planilha de contas a receber e quem ele diria para cobrar hoje."
-      />
-      <TesteDePlanilha />
-    </Pagina>
+    <>
+      {/* A mesma barra escura do painel, sem navegação: quem testa não tem
+          acesso às outras telas. */}
+      <header className="bg-casca text-white">
+        <div className="max-w-4xl mx-auto px-4 sm:px-7 h-15 flex items-center">
+          <Marca escura />
+        </div>
+      </header>
+      <Pagina className="max-w-4xl!">
+        <CabecalhoPagina
+          titulo="Teste com a sua planilha"
+          descricao="Veja se o Atlas lê certo a sua planilha de contas a receber e quem ele diria para cobrar hoje."
+        />
+        <TesteDePlanilha />
+      </Pagina>
+    </>
   );
 }

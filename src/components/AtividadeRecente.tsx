@@ -7,7 +7,9 @@ import { formatarMoeda } from '@/lib/format';
 
 // ---------------------------------------------------------------------------
 // Atividade recente da home: as últimas importações e os últimos registros de
-// cobrança. É contexto, não a tarefa do dia — fica abaixo da fila.
+// cobrança. É contexto, não a tarefa do dia — fica ao lado da fila, ou
+// abaixo dela quando falta largura. Devolve os dois painéis soltos: quem os
+// posiciona é a página.
 //
 // Cada lado é uma leitura própria, e uma que falhou diz que falhou: "nenhuma
 // importação" quando a verdade é "não consegui ler" seria um estado inventado
@@ -60,7 +62,7 @@ const RESULTADO: Record<string, { tom: TomBadge; rotulo: string }> = {
 function Indisponivel({ oQue }: { oQue: string }) {
   return (
     <p className="px-4 py-3 text-corpo text-risco-700" role="status">
-      Não foi possível carregar {oQue} agora. A lista do dia acima não depende disso.
+      Não foi possível carregar {oQue} agora. A lista do dia não depende disso.
     </p>
   );
 }
@@ -77,7 +79,50 @@ export default function AtividadeRecente({
   registros: Leitura<RegistroRecente>;
 }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2 items-start">
+    <>
+      <Painel id="registros-recentes" titulo="Últimos registros">
+        {!registros.ok ? (
+          <Indisponivel oQue="os registros de cobrança" />
+        ) : registros.itens.length === 0 ? (
+          <Vazio>Nenhuma cobrança registrada ainda. Cada envio pela lista do dia aparece aqui.</Vazio>
+        ) : (
+          <ul className="divide-y divide-borda">
+            {registros.itens.map((r) => {
+              const resultado = r.resultado ? RESULTADO[r.resultado] : null;
+              return (
+                <li key={r.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="grid place-items-center w-8 h-8 shrink-0 rounded-md bg-superficie-afundada text-texto-suave">
+                    <IconeWhatsApp className="w-3.5 h-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-corpo font-medium text-texto truncate">
+                      {r.clienteId ? (
+                        <Link href={`/clientes/${r.clienteId}`} className="hover:underline underline-offset-2">
+                          {r.nome}
+                        </Link>
+                      ) : (
+                        r.nome
+                      )}
+                    </p>
+                    <p className="text-legenda text-texto-suave">
+                      {resultado ? (
+                        <Badge tom={resultado.tom}>{resultado.rotulo}</Badge>
+                      ) : (
+                        'mensagem enviada'
+                      )}{' '}
+                      · {r.quando}
+                    </p>
+                  </div>
+                  {r.valor !== null && (
+                    <span className="numero text-corpo text-texto shrink-0">{formatarMoeda(r.valor)}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Painel>
+
       <Painel
         id="importacoes-recentes"
         titulo="Importações recentes"
@@ -97,14 +142,14 @@ export default function AtividadeRecente({
               const estado = ESTADO_IMPORTACAO[imp.status];
               return (
                 <li key={imp.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <span className="grid place-items-center w-7 h-7 shrink-0 rounded-md bg-superficie-sutil border border-borda text-texto-suave">
+                  <span className="grid place-items-center w-8 h-8 shrink-0 rounded-md bg-superficie-afundada text-texto-suave">
                     <IconeArquivo className="w-3.5 h-3.5" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-corpo font-medium text-texto truncate">
                       {imp.arquivo} {estado && <Badge tom={estado.tom}>{estado.rotulo}</Badge>}
                     </p>
-                    <p className="text-legenda text-texto-fraco">
+                    <p className="text-legenda text-texto-suave">
                       <span className="numero">{imp.linhas.toLocaleString('pt-BR')}</span>{' '}
                       {imp.linhas === 1 ? 'linha' : 'linhas'} · {imp.quando}
                     </p>
@@ -115,49 +160,6 @@ export default function AtividadeRecente({
           </ul>
         )}
       </Painel>
-
-      <Painel id="registros-recentes" titulo="Últimos registros">
-        {!registros.ok ? (
-          <Indisponivel oQue="os registros de cobrança" />
-        ) : registros.itens.length === 0 ? (
-          <Vazio>Nenhuma cobrança registrada ainda. Cada envio pela lista do dia aparece aqui.</Vazio>
-        ) : (
-          <ul className="divide-y divide-borda">
-            {registros.itens.map((r) => {
-              const resultado = r.resultado ? RESULTADO[r.resultado] : null;
-              return (
-                <li key={r.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <span className="grid place-items-center w-7 h-7 shrink-0 rounded-md bg-superficie-sutil border border-borda text-texto-suave">
-                    <IconeWhatsApp className="w-3.5 h-3.5" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-corpo font-medium text-texto truncate">
-                      {r.clienteId ? (
-                        <Link href={`/clientes/${r.clienteId}`} className="hover:underline underline-offset-2">
-                          {r.nome}
-                        </Link>
-                      ) : (
-                        r.nome
-                      )}
-                    </p>
-                    <p className="text-legenda text-texto-fraco">
-                      {resultado ? (
-                        <Badge tom={resultado.tom}>{resultado.rotulo}</Badge>
-                      ) : (
-                        'mensagem enviada'
-                      )}{' '}
-                      · {r.quando}
-                    </p>
-                  </div>
-                  {r.valor !== null && (
-                    <span className="numero text-corpo text-texto shrink-0">{formatarMoeda(r.valor)}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Painel>
-    </div>
+    </>
   );
 }

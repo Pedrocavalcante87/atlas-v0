@@ -9,6 +9,7 @@ import { DIAS_SILENCIO_SEM_RESPOSTA } from '@/lib/prioridade';
 import { rotuloReentrada } from '@/lib/contato';
 import {
   formatarMoeda,
+  iniciais,
   formatarTelefone,
   formatarData,
   formatarDataCurta,
@@ -36,9 +37,9 @@ interface Props {
   contato: ContatoDoCliente | null;
   /** YYYY-MM-DD do servidor. Vem pronto para servidor e navegador concordarem na hidratação. */
   hoje: string;
+  /** Falso quando o filtro ou a busca da fila esconde este cliente. */
+  visivel: boolean;
 }
-
-
 
 const ROTULO_RESOLVIDO: Record<StatusTitulo, string> = {
   pago: 'pago',
@@ -54,7 +55,7 @@ const ROTULO_RESOLVIDO: Record<StatusTitulo, string> = {
  * dia. Os títulos individuais aparecem ao expandir, porque o cliente pode
  * pagar um e não outro, e o registro de resultado é por título.
  */
-export default function ClienteLinha({ grupo, contato, hoje }: Props) {
+export default function ClienteLinha({ grupo, contato, hoje, visivel }: Props) {
   const [aberta, setAberta] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
@@ -159,118 +160,139 @@ export default function ClienteLinha({ grupo, contato, hoje }: Props) {
 
   const rotuloPrazo = rotuloVencimento(diasAtrasoMax, 'curto');
   const tomPrazo = tomDaCategoria(categoriaMaisUrgente);
-  const td = 'px-2 sm:px-3 py-2.5 align-middle';
   const confirmacaoNaLinha = !aberta && tituloUnico !== null && confirmandoPago === tituloUnico.id;
+
+  // Só esconde. O componente continua montado para não perder um envio em
+  // curso nem o erro dele (ver FilaCobranca).
+  if (!visivel) return null;
+
+  const jaContatado = enviado || contato?.hoje === true;
+
+  const expandir = (forma: 'livre' | 'contornado') => (
+    <BotaoIcone
+      forma={forma}
+      rotulo={aberta ? 'Recolher títulos' : 'Ver títulos e mensagem'}
+      aria-expanded={aberta}
+      aria-controls={idExpansao}
+      onClick={() => setAberta((v) => !v)}
+    >
+      <IconeDivisa className={`w-3.5 h-3.5 transition-transform duration-150 ${aberta ? 'rotate-90' : ''}`} />
+    </BotaoIcone>
+  );
+
+  // Duas posições para as mesmas ações: coluna própria no computador, linha
+  // inteira abaixo do nome no celular, onde "Cobrar" precisa de largura de
+  // polegar. Só uma existe por vez para o leitor de tela (`display: none`).
+  const acoes = (noCelular: boolean) => (
+    <div className={noCelular ? 'md:hidden mt-3 flex gap-2' : 'flex justify-end gap-1.5'}>
+      {/* Quem já foi contatado hoje perde o verde cheio: o que sobra em
+          destaque é o que falta fazer. */}
+      <BotaoLink
+        variante={jaContatado ? 'secundario' : 'primario'}
+        tamanho="sm"
+        className={noCelular ? 'flex-1 max-md:h-11' : 'min-w-25'}
+        aria-label={`${jaContatado ? 'Reenviar cobrança' : 'Cobrar'} pelo WhatsApp: ${cliente.nome}`}
+        href={linkWhatsApp(cliente.telefone, mensagemConsolidada)}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={handleEnviar}
+      >
+        <IconeWhatsApp />
+        {jaContatado ? 'Reenviar' : 'Cobrar'}
+      </BotaoLink>
+
+      <LinkIcone forma="contornado" rotulo="Ligar para o cliente" href={`tel:+${cliente.telefone}`}>
+        <IconeTelefone />
+      </LinkIcone>
+
+      {/* Marcar pago direto só faz sentido com UM título pendente. Com
+          vários, qual deles foi pago é informação que a linha não tem —
+          então o botão abre a lista em vez de adivinhar. */}
+      <BotaoIcone
+        forma="contornado"
+        rotulo={tituloUnico ? 'Marcar como pago' : 'Escolher qual título foi pago'}
+        tom="marca"
+        disabled={enviando || emCurso !== null}
+        // Com a linha aberta, a confirmação aparece no próprio título,
+        // dentro da lista; fechada, numa linha logo abaixo.
+        onClick={() => (tituloUnico ? pedirConfirmacaoDePago(tituloUnico.id) : setAberta(true))}
+      >
+        <IconePago />
+      </BotaoIcone>
+
+      {noCelular && expandir('contornado')}
+    </div>
+  );
 
   return (
     <>
       <tr
-        className={`border-b border-borda transition-colors ${
+        className={`max-md:block border-b border-borda last:border-0 max-md:first:border-t transition-colors ${
           aberta ? 'bg-linha-hover' : 'hover:bg-linha-hover'
         }`}
       >
-        <td className="pl-2 sm:pl-3 pr-0 py-2.5 w-9 align-middle">
-          <BotaoIcone
-            rotulo={aberta ? 'Recolher títulos' : 'Ver títulos'}
-            aria-expanded={aberta}
-            aria-controls={idExpansao}
-            onClick={() => setAberta((v) => !v)}
-            className="w-6 h-6"
-          >
-            <IconeDivisa
-              className={`w-3.5 h-3.5 transition-transform duration-150 ${aberta ? 'rotate-90' : ''}`}
-            />
-          </BotaoIcone>
-        </td>
+        <td className="hidden md:table-cell pl-3 pr-0 py-3 w-10 align-middle">{expandir('livre')}</td>
 
-        <td className={`${td} min-w-0 max-w-0 w-full sm:max-w-none sm:w-auto`}>
-          <Link
-            href={`/clientes/${cliente.id}`}
-            className="text-base font-medium text-texto hover:text-marca-700 transition-colors block truncate sm:max-w-88"
-          >
-            {cliente.nome}
-          </Link>
-
-          {/* No celular, valor e prazo moram aqui: as colunas deles somem. */}
-          <div className="sm:hidden mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-corpo font-semibold text-texto numero">{formatarMoeda(valorTotal)}</span>
-            <Badge tom={tomPrazo}>{rotuloPrazo}</Badge>
-          </div>
-
-          {(reentrada || contato) && (
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-legenda">
-              {reentrada && (
-                <Badge tom="neutro">
-                  <IconeRetorno className="w-3 h-3" />
-                  {rotuloReentrada(reentrada, hoje)}
-                </Badge>
-              )}
-              {contato && (
-                <span className={contato.hoje ? 'text-texto font-medium' : 'text-texto-suave'}>
-                  {contato.hoje ? `Contatado ${contato.rotulo}` : `Último contato ${contato.rotulo}`}
-                </span>
-              )}
+        <td className="max-md:block px-4 md:px-3 py-3.5 md:py-3 align-middle">
+          <div className="flex items-start md:items-center gap-3">
+            <span
+              aria-hidden
+              className="grid place-items-center w-9 h-9 shrink-0 rounded-md bg-marca-100 text-marca-800 text-legenda font-semibold"
+            >
+              {iniciais(cliente.nome)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <Link
+                href={`/clientes/${cliente.id}`}
+                className="text-corpo font-semibold text-texto hover:text-marca-700 transition-colors [overflow-wrap:anywhere] line-clamp-2"
+              >
+                {cliente.nome}
+              </Link>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-legenda text-texto-suave">
+                {reentrada && (
+                  <Badge tom="neutro" className="whitespace-normal! leading-tight!">
+                    <IconeRetorno className="w-3 h-3" />
+                    {rotuloReentrada(reentrada, hoje)}
+                  </Badge>
+                )}
+                {contato ? (
+                  <span className={contato.hoje ? 'text-marca-700 font-medium' : ''}>
+                    {contato.hoje ? `Contatado ${contato.rotulo}` : `Último contato ${contato.rotulo}`}
+                  </span>
+                ) : (
+                  // "Nestes títulos": a fila não lê o histórico de títulos já
+                  // pagos, então não sabe se houve contato por outro.
+                  <span>Sem contato nestes títulos</span>
+                )}
+              </div>
             </div>
-          )}
+            {/* No celular, valor e prazo moram aqui: as colunas deles somem. */}
+            <div className="md:hidden shrink-0 flex flex-col items-end gap-1.5">
+              <span className="text-base font-bold text-texto numero whitespace-nowrap">{formatarMoeda(valorTotal)}</span>
+              <Badge tom={tomPrazo}>{rotuloPrazo}</Badge>
+            </div>
+          </div>
+          {acoes(true)}
         </td>
 
-        <td className={`${td} hidden lg:table-cell`}>
-          <span className="text-corpo text-texto-suave numero whitespace-nowrap">
-            {formatarTelefone(cliente.telefone)}
-          </span>
+        <td className="hidden md:table-cell px-3 py-3 align-middle text-right whitespace-nowrap">
+          <span className="text-base font-bold text-texto numero">{formatarMoeda(valorTotal)}</span>
         </td>
 
-        <td className={`${td} text-right whitespace-nowrap hidden sm:table-cell`}>
-          <span className="text-base font-semibold text-texto numero">{formatarMoeda(valorTotal)}</span>
-        </td>
-
-        <td className={`${td} whitespace-nowrap hidden sm:table-cell`}>
+        <td className="hidden md:table-cell px-3 py-3 align-middle whitespace-nowrap">
           <Badge tom={tomPrazo}>{rotuloPrazo}</Badge>
         </td>
 
-        <td className={`${td} text-right hidden md:table-cell`}>
+        <td className="hidden xl:table-cell px-3 py-3 align-middle text-right">
           <span className="text-corpo text-texto-suave numero">{pendentes.length}</span>
         </td>
 
-        <td className="pl-1 pr-2 sm:px-3 py-2.5 text-right whitespace-nowrap align-middle">
-          <div className="inline-flex items-center gap-0.5">
-            <LinkIcone
-              rotulo={enviado ? 'Enviar de novo pelo WhatsApp' : 'Enviar cobrança pelo WhatsApp'}
-              tom="marca"
-              href={linkWhatsApp(cliente.telefone, mensagemConsolidada)}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={handleEnviar}
-              className={enviado || contato?.hoje ? 'text-marca-600' : ''}
-            >
-              <IconeWhatsApp />
-            </LinkIcone>
-
-            <LinkIcone rotulo="Ligar para o cliente" href={`tel:+${cliente.telefone}`}>
-              <IconeTelefone />
-            </LinkIcone>
-
-            {/* Marcar pago direto só faz sentido com UM título pendente. Com
-                vários, qual deles foi pago é informação que a linha não tem —
-                então o botão abre a lista em vez de adivinhar. */}
-            <BotaoIcone
-              rotulo={tituloUnico ? 'Marcar como pago' : 'Escolher qual título foi pago'}
-              tom="marca"
-              disabled={enviando || emCurso !== null}
-              // Com a linha aberta, a confirmação aparece no próprio título,
-              // dentro da lista; fechada, numa linha logo abaixo.
-              onClick={() => (tituloUnico ? pedirConfirmacaoDePago(tituloUnico.id) : setAberta(true))}
-              className={confirmacaoNaLinha ? 'bg-marca-50 text-marca-700 border-marca-200' : ''}
-            >
-              <IconePago />
-            </BotaoIcone>
-          </div>
-        </td>
+        <td className="hidden md:table-cell pl-3 pr-5 py-3 align-middle">{acoes(false)}</td>
       </tr>
 
       {confirmacaoNaLinha && tituloUnico && (
-        <tr className="border-b border-borda bg-linha-hover">
-          <td colSpan={7} className="px-3 py-2.5 sm:pl-12">
+        <tr className="max-md:block border-b border-borda bg-linha-hover">
+          <td colSpan={6} className="max-md:block px-4 md:px-3 py-2.5 md:pl-13">
             <ConfirmacaoDePago
               valor={tituloUnico.valor}
               registrando={emCurso === tituloUnico.id}
@@ -282,8 +304,8 @@ export default function ClienteLinha({ grupo, contato, hoje }: Props) {
       )}
 
       {(erro || enviando) && (
-        <tr className="border-b border-borda bg-linha-hover">
-          <td colSpan={7} className="px-3 pb-2.5 pt-1 sm:pl-12">
+        <tr className="max-md:block border-b border-borda bg-linha-hover">
+          <td colSpan={6} className="max-md:block px-4 md:px-3 pb-2.5 pt-1 md:pl-13">
             <p
               role={erro ? 'alert' : 'status'}
               className={`text-corpo ${erro ? 'text-risco-600' : 'text-texto-suave'}`}
@@ -295,14 +317,14 @@ export default function ClienteLinha({ grupo, contato, hoje }: Props) {
       )}
 
       {aberta && (
-        <tr id={idExpansao} className="border-b border-borda bg-superficie-sutil">
-          <td colSpan={7} className="px-3 py-4 sm:pl-12 sm:pr-4">
+        <tr id={idExpansao} className="max-md:block border-b border-borda bg-superficie-sutil">
+          <td colSpan={6} className="max-md:block px-4 md:px-3 py-4 md:pl-13 md:pr-4">
             <div className="space-y-4">
               {/* A mensagem é o entregável do produto: é o texto que vai ser
                   enviado. Some da linha para caber na tabela, mas não pode
                   sumir do produto — e o botão de envio mora ao lado dela. */}
               <div>
-                <p className="text-legenda text-texto-suave uppercase tracking-[0.04em] mb-1.5">
+                <p className="text-legenda text-texto-suave font-medium mb-1.5">
                   Mensagem que será enviada
                 </p>
                 <p className="text-corpo text-texto leading-relaxed border-l-2 border-borda-forte pl-3 max-w-3xl">
@@ -329,7 +351,7 @@ export default function ClienteLinha({ grupo, contato, hoje }: Props) {
               </div>
 
               <div>
-                <p className="text-legenda text-texto-suave uppercase tracking-[0.04em] mb-1.5">
+                <p className="text-legenda text-texto-suave font-medium mb-1.5">
                   {titulos.length === 1 ? 'Título em aberto' : 'Títulos em aberto'}
                 </p>
                 <ul className="space-y-1.5 max-w-3xl">
