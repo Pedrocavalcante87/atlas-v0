@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { Interacao, Cliente, Titulo } from '@/types';
 import { ler, lerPaginado, SupabaseIndisponivelError } from '@/lib/supabase-io';
-import { calcularDiasAtraso, categorizarTitulo } from '@/lib/prioridade';
+import { calcularDiasAtraso } from '@/lib/prioridade';
 import { ultimoContatoPorCliente, rotuloContato } from '@/lib/contato';
 import {
   formatarMoeda,
@@ -22,7 +22,7 @@ import CabecalhoPagina from '@/components/ui/CabecalhoPagina';
 import Painel from '@/components/ui/Painel';
 import KpiCard from '@/components/ui/KpiCard';
 import Aviso from '@/components/ui/Aviso';
-import Badge, { tomDaCategoria } from '@/components/ui/Badge';
+import Badge, { tomDoPrazo } from '@/components/ui/Badge';
 import { estiloBotao } from '@/components/ui/Botao';
 import { IconeArquivo, IconePago, IconeTelefone } from '@/components/ui/Icone';
 import LinhaDoTempo from '@/components/LinhaDoTempo';
@@ -223,15 +223,17 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
           rotulo="Em aberto"
           icone={<IconeArquivo />}
           valor={formatarMoeda(totalAberto)}
-          tom={temVencido ? 'risco' : 'neutro'}
+          tom={temVencido ? 'risco' : 'aberto'}
+          zerado={totalAberto === 0}
           nota={naoPagos.length === 0 ? 'nada a cobrar' : plural(naoPagos.length, 'título', 'títulos')}
         />
-        {/* Verde só quando houve dinheiro: "R$ 0,00" em verde lia como conquista. */}
+        {/* Número verde só quando houve dinheiro: "R$ 0,00" em verde lia como conquista. */}
         <KpiCard
           rotulo="Pago"
           icone={<IconePago />}
           valor={formatarMoeda(totalPago)}
-          tom={totalPago > 0 ? 'marca' : 'neutro'}
+          tom="marca"
+          zerado={totalPago === 0}
           nota={pagos.length === 0 ? 'nenhum pagamento registrado' : plural(pagos.length, 'título', 'títulos')}
         />
       </div>
@@ -250,7 +252,6 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
             {titulos.map((titulo) => {
               const s = situacao(titulo);
               const dias = calcularDiasAtraso(titulo.data_vencimento);
-              const categoria = categorizarTitulo(dias);
               const interacoes = [...(titulo.interacoes ?? [])].sort(
                 (a, b) => instanteDoBanco(a.data_envio).getTime() - instanteDoBanco(b.data_envio).getTime(),
               );
@@ -272,9 +273,9 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge tom={s.tom}>{s.texto}</Badge>
                       {/* A cor de urgência só para o que ainda é devido, pela
-                          mesma escala da fila (tomDaCategoria). */}
+                          mesma escala da fila (tomDoPrazo). */}
                       {titulo.status !== 'pago' && (
-                        <Badge tom={categoria ? tomDaCategoria(categoria) : 'neutro'}>{rotuloVencimento(dias)}</Badge>
+                        <Badge tom={tomDoPrazo(dias)}>{rotuloVencimento(dias)}</Badge>
                       )}
                     </div>
                   </div>

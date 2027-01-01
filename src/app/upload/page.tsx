@@ -14,7 +14,19 @@ import Aviso from '@/components/ui/Aviso';
 import KpiCard from '@/components/ui/KpiCard';
 import Badge from '@/components/ui/Badge';
 import { Botao, estiloBotao } from '@/components/ui/Botao';
-import { IconeArquivo, IconeImportar } from '@/components/ui/Icone';
+import {
+  IconeAlerta,
+  IconeArquivo,
+  IconeCamadas,
+  IconeImportar,
+  IconeInfo,
+  IconeLampada,
+  IconeNuvem,
+  IconePago,
+  IconeTabela,
+} from '@/components/ui/Icone';
+import Placa from '@/components/ui/Placa';
+import EtapasDaImportacao from '@/components/EtapasDaImportacao';
 import {
   type Mapeamento,
   type OrigemDoMapeamento,
@@ -358,6 +370,15 @@ export default function UploadPage() {
       <CabecalhoPagina
         titulo="Importar planilha"
         descricao="Suba um CSV de contas a receber. Nada entra na fila antes da sua confirmação."
+        icone={<IconeImportar className="w-7 h-7" />}
+        ilustracao={<FolhaCsv />}
+      />
+
+      {/* Gravação que não terminou não é etapa cumprida: a 3 continua acesa. */}
+      <EtapasDaImportacao
+        atual={
+          confirmResult ? (confirmResult.resultado === 'completo' ? 4 : 3) : perguntas || pedido ? 2 : result ? 3 : 1
+        }
       />
 
       {confirmResult ? (
@@ -404,11 +425,11 @@ export default function UploadPage() {
               onDragOver={(e) => e.preventDefault()}
               onDragLeave={() => setArrastando(false)}
               onDrop={soltar}
-              className={`block cursor-pointer rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors
+              className={`grid place-items-center min-h-64 cursor-pointer rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors
                           focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-marca-500 ${
                             arrastando
-                              ? 'border-marca-500 bg-marca-50'
-                              : 'border-borda-forte bg-superficie hover:border-tinta-400 hover:bg-superficie-sutil'
+                              ? 'border-marca-600 bg-marca-100'
+                              : 'border-marca-400 bg-marca-50 hover:border-marca-600 hover:bg-marca-100'
                           }`}
             >
               <input
@@ -422,69 +443,114 @@ export default function UploadPage() {
                 }}
               />
               {file ? (
-                <>
-                  <IconeArquivo className="w-6 h-6 mx-auto text-marca-700" />
-                  <p className="mt-2 text-base font-medium text-texto break-all">{file.name}</p>
-                  <p className="mt-0.5 text-legenda text-texto-suave">
+                <div className="min-w-0 max-w-full">
+                  <IconeArquivo className="w-12 h-12 mx-auto text-marca-700" />
+                  <p className="mt-3 text-destaque font-semibold text-texto break-all">{file.name}</p>
+                  <p className="mt-1 text-corpo text-texto-suave">
                     <span className="numero">{(file.size / 1024).toFixed(1)}</span> KB
                     {preview && (
                       <>
-                        {' · '}
-                        {plural(preview.linhas, 'linha', 'linhas')} · separador {preview.separador}
+                        {', '}
+                        {plural(preview.linhas, 'linha', 'linhas')}, separador {preview.separador}
                       </>
                     )}
                   </p>
-                  <p className="mt-3 text-legenda text-texto-suave underline">Trocar arquivo</p>
-                </>
+                  <p className="mt-3 text-corpo font-medium text-marca-700 underline">Trocar arquivo</p>
+                </div>
               ) : (
-                <>
-                  <IconeImportar className="w-6 h-6 mx-auto text-texto-suave" />
-                  <p className="mt-2 text-base font-medium text-texto">
-                    {arrastando ? 'Solte o arquivo aqui' : 'Arraste o arquivo ou clique para escolher'}
+                <div>
+                  <IconeNuvem className="w-16 h-16 mx-auto text-marca-600" />
+                  <p className="mt-2 text-titulo font-semibold text-texto">
+                    {arrastando ? 'Solte o arquivo aqui' : 'Arraste e solte o arquivo aqui'}
                   </p>
-                  <p className="mt-0.5 text-legenda text-texto-suave">
-                    Arquivo .csv — exporte do seu sistema ou salve a planilha como CSV
+                  <p className="mt-1 text-corpo text-texto-suave">ou clique para escolher no seu computador</p>
+                  <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-marca-100 px-3 py-1.5 text-legenda font-medium text-marca-800">
+                    <IconeArquivo className="w-3.5 h-3.5" />
+                    Arquivo .csv
                   </p>
-                </>
+                </div>
               )}
             </label>
 
             {error && <AvisoDeFalha erro={error} sessaoExpirada={sessaoExpirada} />}
 
             <Botao type="submit" variante="primario" tamanho="lg" largura disabled={!file} carregando={loading}>
+              {!loading && <IconeImportar />}
               {loading ? 'Analisando…' : 'Analisar planilha'}
             </Botao>
             <p className="text-legenda text-texto-suave text-center">
-              A análise só lê o arquivo. Nada entra na fila até você confirmar na próxima etapa.
+              A análise só lê o arquivo. Nada entra na fila até você confirmar na última etapa.
             </p>
+
+            <div className="flex gap-3.5 rounded-lg border border-borda bg-superficie px-4 py-4">
+              <Placa tom="marca" tamanho="md">
+                <IconeLampada className="w-5 h-5" />
+              </Placa>
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-texto">Sua planilha está no Excel?</h2>
+                <p className="mt-0.5 text-corpo text-texto-suave">
+                  Use Arquivo, Salvar como, e escolha o tipo CSV. No Google Planilhas, use Arquivo, Fazer download,
+                  Valores separados por vírgula.
+                </p>
+              </div>
+            </div>
           </form>
 
           <aside className="md:col-span-2">
-            <Painel id="colunas" titulo="Colunas esperadas">
-              <dl className="px-4 py-3 space-y-2.5">
+            <Painel
+              id="colunas"
+              titulo="Colunas esperadas"
+              complemento="O que a planilha precisa ter"
+              icone={
+                <Placa tom="marca" tamanho="md">
+                  <IconeTabela className="w-5 h-5" />
+                </Placa>
+              }
+            >
+              <dl className="px-4 divide-y divide-borda">
                 {COLUNAS_ESPERADAS.map(({ col, desc }) => (
-                  <div key={col} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <div key={col} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
                     <dt>
-                      <code className="text-legenda font-mono bg-superficie-afundada text-texto px-1.5 py-0.5 rounded-sm">
+                      <code className="inline-block rounded-full bg-tinta-200 px-3 py-1 text-legenda font-mono font-medium text-texto">
                         {col}
                       </code>
                     </dt>
-                    <dd className="text-legenda text-texto-suave">{desc}</dd>
+                    <dd className="text-corpo text-texto-suave">{desc}</dd>
                   </div>
                 ))}
               </dl>
-              <p className="px-4 pb-3.5 text-legenda text-texto-suave leading-relaxed">
-                O nome da coluna não precisa ser exato: o sistema reconhece mais de 70 variações, como{' '}
-                <code className="font-mono">CLIENTE</code>, <code className="font-mono">CELULAR</code>,{' '}
-                <code className="font-mono">VL_TOTAL</code> e <code className="font-mono">VENCTO</code>. Se não
-                reconhecer, ele pergunta qual coluna é qual e lembra a sua escolha na próxima vez. Colunas a mais
-                são ignoradas.
-              </p>
+              <div className="mx-4 mb-4 mt-1.5 flex gap-2.5 rounded-md bg-marca-50 px-3.5 py-3 text-legenda text-tinta-700">
+                <IconeInfo className="w-4 h-4 mt-0.5 shrink-0 text-marca-700" />
+                <p>
+                  O nome da coluna não precisa ser exato: o sistema reconhece mais de 70 variações, como{' '}
+                  <code className="font-mono">CLIENTE</code>, <code className="font-mono">CELULAR</code>,{' '}
+                  <code className="font-mono">VL_TOTAL</code> e <code className="font-mono">VENCTO</code>. Se não
+                  reconhecer, ele pergunta qual coluna é qual e lembra a sua escolha na próxima vez. Colunas a mais
+                  são ignoradas.
+                </p>
+              </div>
             </Painel>
           </aside>
         </div>
       )}
     </Pagina>
+  );
+}
+
+/** Uma folha de planilha com a etiqueta CSV. Enfeite do cabeçalho. */
+function FolhaCsv() {
+  return (
+    <svg viewBox="0 0 132 92" className="w-33 h-23" fill="none">
+      <g transform="rotate(7 70 50)">
+        <rect x="34" y="10" width="72" height="96" rx="7" className="fill-superficie stroke-marca-200" strokeWidth="1.5" />
+        <rect x="44" y="21" width="52" height="8" rx="2" className="fill-marca-300" />
+        <path d="M44 38h52M44 49h52M44 60h52M61 33v32M79 33v32" className="stroke-marca-200" strokeWidth="1.5" />
+      </g>
+      <rect x="14" y="48" width="58" height="26" rx="6" className="fill-marca-700" />
+      <text x="43" y="66" textAnchor="middle" className="fill-white text-base font-bold">
+        CSV
+      </text>
+    </svg>
   );
 }
 
@@ -545,14 +611,16 @@ function Previa({
       </Aviso>
 
       <div className="grid grid-cols-3 gap-3">
-        <KpiCard rotulo="Prontos" valor={result.count} nota="títulos para importar" />
-        <KpiCard
+        <KpiCard estreito tom="marca" zerado={result.count === 0} icone={<IconePago />} rotulo="Prontos" valor={result.count} nota="títulos para importar" />
+        <KpiCard estreito
+          icone={<IconeCamadas />}
           rotulo="Duplicatas"
           valor={result.duplicatas}
           tom={result.duplicatas > 0 ? 'atencao' : 'neutro'}
           nota="já estão no sistema"
         />
-        <KpiCard
+        <KpiCard estreito
+          icone={<IconeAlerta />}
           rotulo="Ignoradas"
           valor={totalIgnoradas}
           tom={totalIgnoradas > 0 ? 'risco' : 'neutro'}
@@ -643,7 +711,7 @@ function Previa({
                 total={result.totalValor}
               />
               <LinhaDaAnalise
-                tom="neutro"
+                tom="breve"
                 rotulo="Vencem em até 3 dias — enviar lembrete"
                 dica="Entram na lista do dia como a vencer"
                 grupo={result.breakdown.preventivos}
@@ -986,9 +1054,10 @@ function RelatorioFinal({ result, onNovo }: { result: ConfirmResult; onNovo: () 
       </Aviso>
 
       <div className="grid grid-cols-3 gap-3">
-        <KpiCard rotulo="Gravados" valor={result.count} nota="títulos novos" />
-        <KpiCard rotulo="Duplicatas" valor={result.duplicatas} nota="já estavam no sistema" />
-        <KpiCard
+        <KpiCard estreito tom="marca" zerado={result.count === 0} icone={<IconePago />} rotulo="Gravados" valor={result.count} nota="títulos novos" />
+        <KpiCard estreito icone={<IconeCamadas />} rotulo="Duplicatas" valor={result.duplicatas} nota="já estavam no sistema" />
+        <KpiCard estreito
+          icone={<IconeAlerta />}
           rotulo="Não gravados"
           valor={result.naoGravadas}
           tom={result.naoGravadas > 0 ? 'risco' : 'neutro'}
@@ -1053,16 +1122,16 @@ function LinhaDaAnalise({
   grupo,
   total,
 }: {
-  /** Mesma escala da fila: vencido em vermelho, a vencer neutro, o resto mais claro ainda. */
-  tom: 'risco' | 'neutro' | 'fraco';
+  /** Mesma escala da fila: vencido em vermelho, a vencer em amarelo, o resto neutro. */
+  tom: 'risco' | 'breve' | 'fraco';
   rotulo: string;
   dica: string;
   grupo: BreakdownGroup;
   total: number;
 }) {
   const pct = total > 0 ? Math.round((grupo.valor / total) * 100) : 0;
-  const barra = tom === 'risco' ? 'bg-risco-500' : tom === 'neutro' ? 'bg-tinta-400' : 'bg-borda-forte';
-  const valor = tom === 'risco' ? 'text-risco-700' : tom === 'neutro' ? 'text-texto' : 'text-texto-suave';
+  const barra = tom === 'risco' ? 'bg-risco-500' : tom === 'breve' ? 'bg-breve-500' : 'bg-borda-forte';
+  const valor = tom === 'risco' ? 'text-risco-700' : tom === 'breve' ? 'text-texto' : 'text-texto-suave';
 
   return (
     <div className="px-4 py-3.5">

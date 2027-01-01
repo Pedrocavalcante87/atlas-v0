@@ -9,6 +9,8 @@ import Painel from '@/components/ui/Painel';
 import Aviso from '@/components/ui/Aviso';
 import Badge, { type TomBadge } from '@/components/ui/Badge';
 import { Botao } from '@/components/ui/Botao';
+import Placa from '@/components/ui/Placa';
+import { IconeArquivo, IconeCamadas, IconeImportar, IconePromessa } from '@/components/ui/Icone';
 
 // ---------------------------------------------------------------------------
 // Importações recentes, com "Desfazer" (PLANEJAMENTO.md §9/#7, etapa 4 da §14).
@@ -37,10 +39,10 @@ interface PreviaDoDesfazer {
 }
 
 const ESTADO: Partial<Record<StatusDoLote, { tom: TomBadge; rotulo: string }>> = {
-  confirmada: { tom: 'neutro', rotulo: 'na fila' },
-  interrompida: { tom: 'atencao', rotulo: 'interrompida' },
-  confirmando: { tom: 'neutro', rotulo: 'gravando' },
-  desfeita: { tom: 'neutro', rotulo: 'desfeita' },
+  confirmada: { tom: 'marca', rotulo: 'Na fila' },
+  interrompida: { tom: 'atencao', rotulo: 'Interrompida' },
+  confirmando: { tom: 'neutro', rotulo: 'Gravando' },
+  desfeita: { tom: 'neutro', rotulo: 'Desfeita' },
 };
 
 function quando(iso: string): string {
@@ -74,8 +76,16 @@ function textoFalhaDesfazer(falha: FalhaDeResposta): string {
   }
 }
 
-export default function ImportacoesRecentes({ onAlterou }: { onAlterou: () => void }) {
+export default function ImportacoesRecentes({
+  recarga,
+  onAlterou,
+}: {
+  /** Mudou, relê a lista (o "Atualizar dados" da página). */
+  recarga: number;
+  onAlterou: () => void;
+}) {
   const [lista, setLista] = useState<ImportacaoListada[] | null>(null);
+  const [filtro, setFiltro] = useState<StatusDoLote | 'todas'>('todas');
   const [limite, setLimite] = useState(0);
   const [falhaLista, setFalhaLista] = useState('');
   const [aberta, setAberta] = useState<string | null>(null);
@@ -103,7 +113,7 @@ export default function ImportacoesRecentes({ onAlterou }: { onAlterou: () => vo
     // Mesmo padrão de fetch-on-mount da página de dados (ver o comentário lá).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     carregar();
-  }, [carregar]);
+  }, [carregar, recarga]);
 
   function fechar() {
     setAberta(null);
@@ -141,11 +151,44 @@ export default function ImportacoesRecentes({ onAlterou }: { onAlterou: () => vo
     onAlterou();
   }
 
+  // Só os estados que a lista tem. Se o filtrado sumir (a última "na fila" foi
+  // desfeita), volta para todas em vez de mostrar uma lista vazia.
+  const estados = [...new Set((lista ?? []).map((i) => i.status))];
+  const filtroValido = filtro !== 'todas' && estados.includes(filtro) ? filtro : 'todas';
+  const visiveis = (lista ?? []).filter((i) => filtroValido === 'todas' || i.status === filtroValido);
+
   return (
     <Painel
       id="importacoes"
       titulo="Importações"
-      complemento={limite ? `as últimas ${limite}` : undefined}
+      complemento={limite ? `As últimas ${limite} planilhas importadas` : undefined}
+      icone={
+        <Placa tom="marca" tamanho="md">
+          <IconeImportar className="w-5 h-5" />
+        </Placa>
+      }
+      acoes={
+        estados.length > 1 && (
+          <select
+            aria-label="Filtrar importações"
+            value={filtroValido}
+            disabled={desfazendo}
+            onChange={(e) => {
+              // A confirmação aberta pode ser de uma linha que vai sumir.
+              fechar();
+              setFiltro(e.target.value as StatusDoLote | 'todas');
+            }}
+            className="h-11 sm:h-9 rounded-md border border-borda-forte bg-superficie px-3 text-base sm:text-corpo text-texto cursor-pointer"
+          >
+            <option value="todas">Todas</option>
+            {estados.map((s) => (
+              <option key={s} value={s}>
+                {ESTADO[s]?.rotulo ?? s}
+              </option>
+            ))}
+          </select>
+        )
+      }
     >
       {relatorio && (
         <div className="px-4 pt-3">
@@ -192,25 +235,36 @@ export default function ImportacoesRecentes({ onAlterou }: { onAlterou: () => vo
         <p className="px-4 py-3 text-corpo text-texto-suave">Nenhuma importação confirmada ainda.</p>
       ) : (
         <ul className="divide-y divide-borda">
-          {lista.map((imp) => {
+          {visiveis.map((imp) => {
             const estado = ESTADO[imp.status];
             const desfazivel = imp.status === 'confirmada' || imp.status === 'interrompida';
             const confirmando = aberta === imp.id;
             return (
               <li key={imp.id} className="px-4 py-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-corpo font-medium text-texto break-all">
-                      {imp.arquivo_nome ?? 'Arquivo sem nome'}{' '}
-                      {estado && <Badge tom={estado.tom}>{estado.rotulo}</Badge>}
-                    </p>
-                    <p className="text-legenda text-texto-suave">
-                      {plural(imp.linhas_validas, 'linha', 'linhas')} · importada em {quando(imp.confirmada_em ?? imp.criado_em)}
-                      {imp.desfeita_em && <> · desfeita em {quando(imp.desfeita_em)}</>}
-                    </p>
-                  </div>
+                {/* Uma grade por linha, com as mesmas medidas em todas: linhas e
+                    datas formam coluna sem virar tabela no celular. */}
+                <div className="grid grid-cols-[auto_1fr] lg:grid-cols-[auto_1fr_6.5rem_15.5rem_6rem] items-center gap-x-3 gap-y-2">
+                  <Placa tom={imp.status === 'desfeita' ? 'neutro' : 'marca'} tamanho="md">
+                    <IconeArquivo className="w-5 h-5" />
+                  </Placa>
+                  <p className="min-w-0 text-corpo font-medium text-texto break-all">
+                    {imp.arquivo_nome ?? 'Arquivo sem nome'}{' '}
+                    {estado && <Badge tom={estado.tom}>{estado.rotulo}</Badge>}
+                  </p>
+                  <p className="max-lg:col-start-2 flex items-center gap-2 text-legenda text-texto-suave">
+                    <IconeCamadas className="w-4 h-4 shrink-0" />
+                    {plural(imp.linhas_validas, 'linha', 'linhas')}
+                  </p>
+                  <p className="max-lg:col-start-2 flex items-center gap-2 text-legenda text-texto-suave">
+                    <IconePromessa className="w-4 h-4 shrink-0" />
+                    <span className="numero">
+                      <span className="sr-only">Importada em </span>
+                      {quando(imp.confirmada_em ?? imp.criado_em)}
+                      {imp.desfeita_em && <span className="block">desfeita em {quando(imp.desfeita_em)}</span>}
+                    </span>
+                  </p>
                   {desfazivel && !confirmando && (
-                    <Botao variante="secundario" tamanho="sm" className="self-start sm:self-auto shrink-0" onClick={() => pedirDesfazer(imp.id)}>
+                    <Botao variante="secundario" tamanho="sm" className="max-lg:col-start-2 justify-self-start lg:justify-self-end" onClick={() => pedirDesfazer(imp.id)}>
                       Desfazer
                     </Botao>
                   )}

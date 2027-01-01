@@ -23,7 +23,7 @@
 @theme {
   /* Onde a lista do dia ganha a coluna de painéis ao lado. Em rem, como os
      outros do Tailwind: em px ele sairia da ordem e perderia para o xl. */
-  --breakpoint-largo: 87.5rem;
+  --breakpoint-largo: 100rem;
 
   /* --- Marca -------------------------------------------------------------
      Verde profundo, dessaturado. Longe do verde-WhatsApp e do verde-neon:
@@ -63,22 +63,24 @@
      Esta é a gramática que o usuário lê ANTES do texto. Não trocar por
      estética: a fila inteira é interpretada por estas cores, e elas formam
      uma ESCALA DE URGÊNCIA — a mesma em toda tela (fonte única da tradução
-     categoria → cor: `tomDaCategoria`, em components/ui/Badge.tsx):
+     prazo → cor: `tomDoPrazo`, em components/ui/Badge.tsx):
        risco    = atraso longo (mais de 7 dias); fora da fila, erro que
                   impede a operação
-       atencao  = atraso leve (1 a 7 dias); fora da fila, aviso que pede
+       atencao  = atraso leve (1 a 7 dias) e o que vence hoje; fora da fila, aviso que pede
                   cuidado (duplicata, prévia ainda não gravada)
-       neutro   = ainda não venceu, ou estado sem urgência própria
+       neutro   = vence em mais de 3 dias, ou estado sem urgência própria
                   (promessa, sem resposta) — usa os tokens de superfície
        marca    = pago / dinheiro recuperado
-     "A vencer" é NEUTRO, não âmbar: nada está atrasado ainda. A versão
-     anterior desta nota dizia "atencao = vence em breve" enquanto a tabela
-     pintava de âmbar o atraso leve; a tela aprovada era a da tabela, e o
-     texto é que estava errado.
+     Desde 2027-01-01 (segunda rodada do visual, pedida com referência) a
+     escala tem um degrau a mais e uma cor fora dela:
+       atencao  = também o que vence HOJE (laranja)
+       breve    = vence nos próximos 3 dias (amarelo). Antes era neutro
+       aberto   = dívida total, sem dizer se está atrasada (azul). Não é
+                  verde porque verde é dinheiro que já entrou
      Tons dessaturados de propósito — vermelho vivo numa lista inteira de
      inadimplentes vira ruído e para de significar urgência. Para TEXTO
-     pequeno sobre fundo claro use o degrau 700 (o 600 do âmbar fica em
-     4,45:1, abaixo do mínimo AA de 4,5:1). */
+     pequeno sobre fundo claro use o degrau 700 (o 600 do laranja fica em
+     4,03:1 sobre o 100, abaixo do mínimo AA de 4,5:1). */
   --color-risco-50:  #fdf3f2;
   --color-risco-100: #fbe3e1;
   --color-risco-200: #f6cbc7;
@@ -86,17 +88,30 @@
   --color-risco-600: #a8433a;
   --color-risco-700: #8b362f;
 
-  --color-atencao-50:  #fdf7ed;
-  --color-atencao-100: #f9ebd2;
-  --color-atencao-200: #f2d9ab;
-  --color-atencao-500: #b8863a;
-  --color-atencao-600: #9c6f2c;
-  --color-atencao-700: #7e5824;
+  /* Laranja, não âmbar: precisa se separar do amarelo de `breve` ao lado. */
+  --color-atencao-50:  #fef5ec;
+  --color-atencao-100: #fce5cf;
+  --color-atencao-200: #f5cfa8;
+  --color-atencao-500: #cc7a33;
+  --color-atencao-600: #a65f22;
+  --color-atencao-700: #84491a;
+
+  --color-breve-50:  #fcfaea;
+  --color-breve-100: #f7f0c6;
+  --color-breve-200: #e9de9a;
+  --color-breve-500: #c2a92e;
+  --color-breve-700: #6b5a10;
+
+  --color-aberto-50:  #f1f6fc;
+  --color-aberto-100: #dce9f8;
+  --color-aberto-200: #bcd4ee;
+  --color-aberto-500: #4a7fb8;
+  --color-aberto-700: #28507c;
 
   /* --- Casca ------------------------------------------------------------
      As duas superfícies escuras do produto: a barra de navegação e a faixa
      que abre a lista do dia. Os tons `faixa-*` são a MESMA escala de urgência
-     de risco/atencao/neutro, clareada para se ler sobre o verde escuro. Não
+     de risco/atencao/breve, clareada para se ler sobre o verde escuro. Não
      use num fundo claro: reprovam no contraste. */
   --color-casca:          #0d1f1a;
   --color-casca-ativa:    #235242;
@@ -104,9 +119,9 @@
   --color-faixa:          #1a372f;
   --color-faixa-trilho:   #35564b;
   --color-faixa-risco:    #e58f86;
-  --color-faixa-atencao:  #e6bf74;
-  --color-faixa-hoje:     #dfe3ea;
-  --color-faixa-a-vencer: #98a3b5;
+  --color-faixa-atencao:  #eda869;
+  --color-faixa-hoje:     #f5d3a6;
+  --color-faixa-a-vencer: #f1e9ae;
 
   /* --- Papéis de superfície ---------------------------------------------
      Nomeados pelo papel, não pela cor. */

@@ -31,9 +31,10 @@ const VARIANTES: Record<VarianteBotao, string> = {
     'hover:bg-superficie-afundada hover:text-texto active:bg-borda',
   // Contorno, não preenchido: uma ação destrutiva não deve competir em peso
   // visual com a ação principal da tela — ela precisa ser encontrável, não
-  // convidativa. Vira sólida só no hover, quando a intenção já está clara.
+  // convidativa. O fundo rosado (2027-01-01) a separa do botão secundário ao
+  // lado. Vira sólida só no hover, quando a intenção já está clara.
   perigo:
-    'bg-superficie text-risco-600 border border-risco-200 ' +
+    'bg-risco-50 text-risco-700 border border-risco-200 ' +
     'hover:bg-risco-600 hover:text-white hover:border-risco-600 active:bg-risco-700',
 };
 

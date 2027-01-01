@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback, useId, type KeyboardEvent } from 'react';
+import { useState, useEffect, useCallback, useId, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { formatarMoeda, plural } from '@/lib/format';
+import { formatarHora, formatarMoeda, plural } from '@/lib/format';
 import { chamarApi, mensagemDeFalha, type FalhaDeResposta } from '@/lib/resposta-http';
 import Pagina from '@/components/ui/Pagina';
 import CabecalhoPagina from '@/components/ui/CabecalhoPagina';
@@ -10,7 +10,17 @@ import Painel from '@/components/ui/Painel';
 import Aviso from '@/components/ui/Aviso';
 import KpiCard from '@/components/ui/KpiCard';
 import { Botao, estiloBotao } from '@/components/ui/Botao';
-import { IconeAlerta, IconeArquivo, IconeDados, IconePago, IconePessoas } from '@/components/ui/Icone';
+import {
+  IconeAlerta,
+  IconeArquivo,
+  IconeCamadas,
+  IconeDados,
+  IconeLixeira,
+  IconePago,
+  IconePessoas,
+  IconeRetorno,
+} from '@/components/ui/Icone';
+import Placa from '@/components/ui/Placa';
 import ImportacoesRecentes from '@/components/ImportacoesRecentes';
 
 interface Stats {
@@ -60,6 +70,11 @@ function textoFalhaExclusao(falha: FalhaDeResposta): string {
 export default function DadosPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loadingStats, setLoadingStats] = useState(true);
+  /** Hora da última leitura que deu certo. Só existe no navegador, depois do fetch. */
+  const [lidoAs, setLidoAs] = useState('');
+  const [atualizando, setAtualizando] = useState(false);
+  /** Muda a cada "Atualizar dados", para a lista de importações se reler também. */
+  const [recarga, setRecarga] = useState(0);
   const [falha, setFalha] = useState<FalhaDeLeitura | null>(null);
   const [confirmacao, setConfirmacao] = useState<'tudo' | 'concluidos' | null>(null);
   const [fraseDigitada, setFraseDigitada] = useState('');
@@ -81,6 +96,7 @@ export default function DadosPage() {
     if (leitura.tipo === 'ok') {
       setFalha(null);
       setStats(leitura.dados);
+      setLidoAs(formatarHora(new Date()));
     } else {
       setFalha({
         mensagem: mensagemDeFalha(leitura, 'Não foi possível carregar os dados.'),
@@ -100,6 +116,17 @@ export default function DadosPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     carregarStats();
   }, [carregarStats]);
+
+  // Relê sem esconder os números que já estão na tela. Se a leitura falhar,
+  // `carregarStats` os tira e mostra a falha: número velho com cara de novo não.
+  async function atualizar() {
+    setAtualizando(true);
+    setMensagem('');
+    setErroExclusao('');
+    setRecarga((n) => n + 1);
+    await carregarStats();
+    setAtualizando(false);
+  }
 
   function pedirConfirmacao(modo: 'tudo' | 'concluidos') {
     setFraseDigitada('');
@@ -145,7 +172,21 @@ export default function DadosPage() {
 
   return (
     <Pagina>
-      <CabecalhoPagina titulo="Gerenciar dados" descricao="Resumo da carteira e limpeza de dados." />
+      <CabecalhoPagina titulo="Gerenciar dados" descricao="Resumo da carteira, planilhas importadas e limpeza de dados."
+        acoes={
+          stats && (
+            <>
+              <span className="text-corpo text-texto-suave" role="status">
+                Atualizado às <span className="numero">{lidoAs}</span>
+              </span>
+              <Botao carregando={atualizando} disabled={deletando || loadingStats} onClick={atualizar}>
+                {!atualizando && <IconeRetorno />}
+                {atualizando ? 'Atualizando…' : 'Atualizar dados'}
+              </Botao>
+            </>
+          )
+        }
+      />
 
       <div className="space-y-6">
         {/* Indisponibilidade: nenhum número é melhor do que um número falso.
@@ -197,7 +238,7 @@ export default function DadosPage() {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" role="status">
                 <span className="sr-only">Carregando os números…</span>
                 {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="bg-superficie border border-borda rounded-md px-4 py-3.5 motion-safe:animate-pulse">
+                  <div key={i} className="bg-superficie border border-borda rounded-lg px-4 py-3.5 motion-safe:animate-pulse">
                     <div className="h-3 bg-superficie-afundada rounded-sm w-2/3 mb-2.5" />
                     <div className="h-6 bg-superficie-afundada rounded-sm w-1/2" />
                   </div>
@@ -206,9 +247,9 @@ export default function DadosPage() {
             ) : stats ? (
               <>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <KpiCard rotulo="Clientes" icone={<IconePessoas />} valor={stats.clientes} nota="cadastrados" />
-                  <KpiCard rotulo="Títulos em aberto" icone={<IconeArquivo />} valor={stats.titulosAbertos} nota="inclui promessa e sem resposta" />
-                  <KpiCard rotulo="Títulos pagos" icone={<IconePago />} valor={stats.titulosConcluidos} nota="único estado que encerra um título" />
+                  <KpiCard sobrio tom="marca" rotulo="Clientes" icone={<IconePessoas />} valor={stats.clientes} nota="cadastrados" />
+                  <KpiCard sobrio tom="aberto" rotulo="Títulos em aberto" icone={<IconeArquivo />} valor={stats.titulosAbertos} nota="inclui promessa e sem resposta" />
+                  <KpiCard sobrio tom="marca" rotulo="Títulos pagos" icone={<IconePago />} valor={stats.titulosConcluidos} nota="único estado que encerra um título" />
                   <KpiCard rotulo="Total de títulos" icone={<IconeDados />} valor={stats.titulos} nota="abertos e pagos" />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -217,12 +258,15 @@ export default function DadosPage() {
                     rotulo="Valor vencido"
                     icone={<IconeAlerta />}
                     valor={formatarMoeda(stats.valorVencido)}
-                    tom={stats.valorVencido > 0 ? 'risco' : 'neutro'}
-                    nota="só o que já venceu — igual à lista do dia"
+                    tom="risco"
+                    zerado={stats.valorVencido === 0}
+                    nota="só o que já venceu, igual à lista do dia"
                   />
                   <KpiCard
                     rotulo="Total em aberto"
-                    icone={<IconeArquivo />}
+                    icone={<IconeCamadas />}
+                    tom="aberto"
+                    zerado={stats.valorAberto === 0}
                     valor={formatarMoeda(stats.valorAberto)}
                     nota="inclui o que ainda vai vencer"
                   />
@@ -232,7 +276,8 @@ export default function DadosPage() {
                     rotulo="Recuperado"
                     icone={<IconePago />}
                     valor={stats.valorRecuperado === null ? '—' : formatarMoeda(stats.valorRecuperado)}
-                    tom={stats.valorRecuperado ? 'marca' : 'neutro'}
+                    tom={stats.valorRecuperado === null ? 'neutro' : 'marca'}
+                    zerado={!stats.valorRecuperado}
                     nota={
                       stats.valorRecuperado === null
                         ? 'não foi possível apurar agora'
@@ -248,7 +293,7 @@ export default function DadosPage() {
         {/* Mesma condição da zona de perigo: desfazer apaga, e só aparece com o
             banco respondendo. Depois de desfazer, os números de cima são
             recarregados sem esconder o painel — o relatório está nele. */}
-        {stats && <ImportacoesRecentes onAlterou={carregarStats} />}
+        {stats && <ImportacoesRecentes recarga={recarga} onAlterou={carregarStats} />}
 
         {/* Zona de perigo — só existe quando os números da tela foram lidos de
             verdade. Era possível ver "0 títulos" por falha de leitura e clicar em
@@ -256,9 +301,16 @@ export default function DadosPage() {
             condição anterior (esconder só quando havia erro marcado) deixava os
             botões na tela quando a resposta nem era das estatísticas. */}
         {stats && !loadingStats && (
-          <Painel id="perigo" titulo="Zona de perigo" complemento="ações irreversíveis, sem desfazer">
+          <Painel id="perigo" titulo="Zona de perigo" complemento="Ações irreversíveis, sem desfazer"
+            icone={
+              <Placa tom="risco" tamanho="md">
+                <IconeAlerta className="w-5 h-5" />
+              </Placa>
+            }
+          >
             <div className="divide-y divide-borda">
               <AcaoPerigo
+                icone={<IconePago className="w-5 h-5" />}
                 titulo="Limpar títulos pagos"
                 descricao="Remove apenas títulos já pagos. O histórico de cobrança deles fica guardado como prova. Títulos aguardando retorno (promessa ou sem resposta) ficam: continuam sendo dívida em aberto. O valor removido sai da apuração de recuperado."
                 impacto={`Remove ${plural(stats.titulosConcluidos, 'título pago', 'títulos pagos')}. O histórico de cobrança fica.`}
@@ -271,6 +323,7 @@ export default function DadosPage() {
                 onCancelar={() => setConfirmacao(null)}
               />
               <AcaoPerigo
+                icone={<IconeCamadas className="w-5 h-5" />}
                 titulo="Limpar tudo"
                 descricao="Remove todos os clientes e títulos. O histórico de cobrança e as planilhas importadas ficam guardados como prova e não aparecem mais nas telas."
                 impacto={`Remove ${plural(stats.clientes, 'cliente', 'clientes')} e ${plural(stats.titulos, 'título', 'títulos')}. Ficam ${plural(stats.interacoes, 'registro', 'registros')} de cobrança.`}
@@ -294,6 +347,7 @@ export default function DadosPage() {
 }
 
 function AcaoPerigo({
+  icone,
   titulo,
   descricao,
   impacto,
@@ -308,6 +362,7 @@ function AcaoPerigo({
   onConfirmar,
   onCancelar,
 }: {
+  icone: ReactNode;
   titulo: string;
   descricao: string;
   /** O que exatamente vai sumir, com números — dito na hora de confirmar. */
@@ -336,14 +391,20 @@ function AcaoPerigo({
 
   return (
     <div className="px-4 py-4">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="flex gap-3 min-w-0 flex-1 sm:items-center">
+          <Placa tom="risco" tamanho="md">
+            {icone}
+          </Placa>
+          <div className="min-w-0 flex-1">
           <p className="text-base font-semibold text-texto">{titulo}</p>
           <p className="text-corpo text-texto-suave mt-0.5 leading-relaxed max-w-2xl">{descricao}</p>
           {indisponivel && !confirmando && <p className="text-legenda text-texto-suave mt-1.5">{indisponivel}</p>}
+          </div>
         </div>
         {!confirmando && (
-          <Botao variante="perigo" className="shrink-0 self-start" disabled={!!indisponivel} onClick={onSolicitar}>
+          <Botao variante="perigo" className="shrink-0 self-start max-sm:ml-13 sm:self-center" disabled={!!indisponivel} onClick={onSolicitar}>
+            <IconeLixeira />
             {rotuloBotao}
           </Botao>
         )}
