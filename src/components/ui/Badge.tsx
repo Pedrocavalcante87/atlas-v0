@@ -41,6 +41,7 @@ export const TOM_DO_NIVEL: Record<NivelDePrioridade, TomBadge> = {
   critica: 'risco',
   alta: 'atencao',
   media: 'breve',
+  baixa: 'neutro',
 };
 
 interface Props {
