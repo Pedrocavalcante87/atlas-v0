@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { passaNoFiltro, type FiltroDaFila } from './filtro-da-fila';
+import { passaNoFiltro, prazoNoRecorte, type FiltroDaFila } from './filtro-da-fila';
 
 const TODOS: FiltroDaFila[] = ['todos', 'vencidos', 'atraso-longo', 'atraso-leve', 'hoje', 'a-vencer'];
 const passa = (...dias: number[]) => TODOS.filter((f) => passaNoFiltro(f, dias.map((diasAtraso) => ({ diasAtraso }))));
@@ -17,4 +17,17 @@ describe('passaNoFiltro', () => {
   it('cliente com títulos em prazos diferentes aparece em cada um deles', () => {
     expect(passa(38, 0)).toEqual(['todos', 'vencidos', 'atraso-longo', 'hoje']);
   });
+});
+
+describe('prazoNoRecorte', () => {
+  const titulos = [59, 4, 0, -1, -3].map((diasAtraso) => ({ diasAtraso }));
+  it.each([
+    ['todos', 59],
+    ['vencidos', 59],
+    ['atraso-leve', 4],
+    ['hoje', 0],
+    ['a-vencer', -1],
+  ] as const)('em %s, só os títulos do recorte contam', (f, dias) => expect(prazoNoRecorte(f, titulos)).toBe(dias));
+
+  it('sem título no recorte não há prazo', () => expect(prazoNoRecorte('hoje', [{ diasAtraso: 3 }])).toBeNull());
 });

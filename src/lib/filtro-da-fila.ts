@@ -25,3 +25,14 @@ const ACEITA: Record<FiltroDaFila, (diasAtraso: number) => boolean> = {
 export function passaNoFiltro(filtro: FiltroDaFila, titulos: { diasAtraso: number }[]): boolean {
   return titulos.some((t) => ACEITA[filtro](t.diasAtraso));
 }
+
+/**
+ * O prazo mais atrasado entre os títulos do recorte, ou null se não há nenhum.
+ * É o que a linha mostra: pelo cliente inteiro, quem tem um título a vencer e
+ * outro vencido há 59 dias saía "59 dias, Crítica" também em "A vencer", e os
+ * três recortes ficavam iguais.
+ */
+export function prazoNoRecorte(filtro: FiltroDaFila, titulos: { diasAtraso: number }[]): number | null {
+  const dias = titulos.map((t) => t.diasAtraso).filter(ACEITA[filtro]);
+  return dias.length > 0 ? Math.max(...dias) : null;
+}

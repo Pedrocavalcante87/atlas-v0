@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 665 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 676 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 665 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 676 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -155,10 +155,11 @@ na página desde o início, e quem pediu menos movimento no sistema o vê direto
 de 7 dias), laranja = atraso leve (1 a 7 dias) ou vence hoje, amarelo = vence em até 3 dias, verde =
 pago ou recuperado. Azul é o total em aberto, que mistura o atrasado e o que ainda vai vencer.
 
-**Prioridade (Crítica, Alta, Média):** compara os clientes vencidos da lista de hoje pela mesma conta
-que os ordena, dias de atraso × valor. O terço do topo é Crítica, o seguinte é Alta, e os demais são
-Média, junto com quem ainda não venceu. É relativa à lista do dia: o mesmo cliente pode mudar de nível
-quando outros pagam ou entram.
+**Prioridade (Crítica, Alta, Média, Baixa):** vencido é Crítica ou Alta, vence hoje é Média e a vencer
+é Baixa. Entre os vencidos, a comparação é pela mesma conta que ordena a lista, dias de atraso × valor:
+o terço do topo é Crítica e os demais são Alta. É relativa à lista do dia: o mesmo cliente pode mudar
+entre esses dois quando outros pagam ou entram. Num filtro, prazo e prioridade são os dos títulos daquele
+filtro, e a linha avisa quando o cliente também tem um atraso maior.
 
 **Fila vazia:** um bloco no lugar da abertura, em duas versões — "Nenhum título em
 aberto" (não há carteira: o botão é importar) ou "Nada para cobrar hoje" (há carteira, e o bloco
@@ -583,7 +584,7 @@ banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 665 casos em 32 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 676 casos em 33 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -728,7 +729,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 32 arquivos, 665 casos — deve passar em ~2s
+npm run test        # 33 arquivos, 676 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -738,7 +739,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  665 passed (665)
+      Tests  676 passed (676)
 ```
 
 ### 1. Testes automatizados
@@ -1024,7 +1025,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 665/665 |
+| 1 | Suíte automatizada verde | `npm run test` → 676/676 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |

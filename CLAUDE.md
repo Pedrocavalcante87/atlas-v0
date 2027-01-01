@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 665 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 676 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 665 casos, todos em src/lib/
+npm run test    # vitest — 676 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 665 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 676 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
 nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
@@ -253,7 +253,8 @@ lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é J
 (de onde veio cada título: lote, mapeamento, leitura, linha original, envios, cálculo de hoje e o que o Atlas não registrou)
 `fotografia.ts` (o que o clique em "Enviar" grava: destino, cálculo do momento, versão da regra)
 `resumo-do-dia.ts` (os números do topo da lista do dia: vencidos, vencem hoje, a vencer, em aberto),
-`nivel-de-prioridade.ts` (crítica, alta e média: a divisão em terços, empate, quem não venceu)
+`nivel-de-prioridade.ts` (crítica, alta, média e baixa: o terço do topo, empate, vencido nunca no nível de quem não venceu),
+`ordem-em-uso.ts` (a ordem da tela com linha aberta: ninguém some nem repete)
 `carteira.ts` (em aberto por vencimento e por cliente, com as partes somando o total),
 `evolucao-da-carteira.ts` (saldo por dia, desde quando dá para provar, último dia igual ao indicador),
 `cobrancas-por-dia.ts` (clientes cobrados por dia, da trilha), `contagem.ts` (o número animado termina
@@ -313,7 +314,8 @@ src/
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
 │   ├── linha-do-tempo.ts # domínio puro: "de onde veio isto" de um título, com fontes e lacunas
 │   ├── fotografia.ts   # domínio puro: o que o envio grava (destino, cálculo, REGRA_VERSAO) + link wa.me
-│   ├── nivel-de-prioridade.ts # exibição pura: crítica/alta/média, comparando a fila de hoje
+│   ├── nivel-de-prioridade.ts # exibição pura: crítica/alta/média/baixa, pela situação e pela fila de hoje
+│   ├── ordem-em-uso.ts # exibição pura: a ordem da tela enquanto há linha aberta
 │   ├── resumo-do-dia.ts # domínio puro: os números da FILA de hoje (faixa e cards)
 │   ├── carteira.ts     # domínio puro: tudo o que está em aberto, por vencimento e por cliente
 │   ├── evolucao-da-carteira.ts # domínio puro: saldo por dia, só nos dias que dá para provar
@@ -392,8 +394,10 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   urgência. `tomDoPrazo` e `TOM_DO_NIVEL` (`components/ui/Badge.tsx`) são a fonte única da tradução
   domínio → cor. (Até 2027-01-01 o que vence em breve era neutro; o amarelo entrou a pedido do
   usuário, com referência.) Número verde em "R$ 0,00" não: zero não é conquista.
-- **Crítica, Alta e Média são só exibição** (`lib/nivel-de-prioridade.ts`): o terço de maior
-  `dias × valor` entre os clientes vencidos de hoje, o terço seguinte, e o resto com quem não venceu.
+- **Crítica, Alta, Média e Baixa são só exibição** (`lib/nivel-de-prioridade.ts`): vencido é Crítica (o
+  terço de maior `dias × valor` entre os vencidos de hoje) ou Alta, vence hoje é Média, a vencer é Baixa.
+  Situações diferentes nunca dividem nível (pedido do usuário). Num filtro, prazo e nível da linha são os
+  dos títulos do recorte (`prazoNoRecorte`), com o atraso maior do cliente ao lado.
   É comparação dentro da fila, não corte em reais. Não muda ordem, mensagem nem `REGRA_VERSAO`, e é
   calculada sobre a fila inteira, antes de filtro e busca.
 - **`texto-fraco` passa no contraste AA** (5,00:1 sobre branco, 4,62:1 sobre `linha-hover`), mas
@@ -426,6 +430,8 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   ALGUM título nele (`lib/filtro-da-fila.ts`), então as contagens podem somar mais que "Todos"; antes
   valia só o título mais atrasado, e um indicador com valor podia abrir uma lista vazia.
 - **O número acima do gráfico segue o cursor** (`graficos/Manchete.tsx`), e a dica só diz qual ponto é.
+  O número do ponto vai POR CIMA do de repouso, que continua ocupando o lugar: trocar um pelo outro
+  mudava a largura, quebrava a linha e o gráfico pulava 44px sob o cursor, sem parar.
   A linha é curva monótona: entre dois dias ela nunca passa dos valores deles, com teste.
 - **Número animado é `AnimatedCurrency`/`AnimatedNumber`, e o valor verdadeiro está sempre no DOM.** O
   contador é uma camada `aria-hidden` por cima do texto que o servidor escreveu; o fim da animação é
@@ -486,6 +492,10 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
 - **Hora de coluna `timestamp` passa por `instanteDoBanco`** (`lib/format.ts`). `data_envio` e
   `criado_em` não têm fuso e vêm sem `Z`; `new Date()` direto as lê como hora local e adianta três
   horas (medido, ver §Descobertas empíricas).
+- **Releitura não pode tirar da pessoa o que ela está digitando.** Três mecanismos, cada um com defeito
+  reproduzido com 9.500 títulos: linha aberta segura a ordem da fila (`lib/ordem-em-uso.ts`), releitura
+  que falha mantém a lista anterior com aviso (`components/UltimaLeitura.tsx`), e o registro de um título
+  só fecha o formulário dele (`ClienteLinha`, data guardada por título).
 - **Filtro e busca da fila só escondem.** A ordem é a do domínio, a tela abre sempre em "Todos", e a
   linha escondida continua montada (`visivel`) para não perder o erro de um envio em curso.
 - **A fila desenha 50 clientes por vez** (`lib/lista-aos-poucos.ts`), sempre até o próximo a cobrar.
