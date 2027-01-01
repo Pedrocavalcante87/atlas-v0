@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import Aviso from '@/components/ui/Aviso';
-import Badge, { tomDaCategoria } from '@/components/ui/Badge';
+import Badge, { tomDoPrazo } from '@/components/ui/Badge';
 import { Botao } from '@/components/ui/Botao';
 import { IconeArquivo, IconeImportar } from '@/components/ui/Icone';
 import KpiCard from '@/components/ui/KpiCard';
@@ -350,7 +350,7 @@ function Resultado({
                 <summary className="cursor-pointer text-corpo text-texto">
                   <span className="font-medium break-words">{g.cliente.nome}</span>{' '}
                   <span className="numero whitespace-nowrap">{formatarMoeda(g.valorTotal)}</span>{' '}
-                  <Badge tom={tomDaCategoria(g.categoriaMaisUrgente)}>{rotuloVencimento(g.diasAtrasoMax, 'curto')}</Badge>
+                  <Badge tom={tomDoPrazo(g.diasAtrasoMax)}>{rotuloVencimento(g.diasAtrasoMax, 'curto')}</Badge>
                   <span className="block mt-1 text-legenda text-texto-suave underline">Ver a mensagem</span>
                 </summary>
                 <p className="mt-2 border-l-2 border-borda-forte pl-3 text-corpo text-texto leading-relaxed whitespace-pre-line">

@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 582 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 588 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 582 casos, todos em src/lib/
+npm run test    # vitest — 588 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 582 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 588 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
 nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
@@ -252,7 +252,8 @@ lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é J
 (último contato por cliente, o rótulo "hoje às 10:32" e o de retorno à fila), `linha-do-tempo.ts`
 (de onde veio cada título: lote, mapeamento, leitura, linha original, envios, cálculo de hoje e o que o Atlas não registrou)
 `fotografia.ts` (o que o clique em "Enviar" grava: destino, cálculo do momento, versão da regra)
-`resumo-do-dia.ts` (os números do topo da lista do dia: vencidos, vencem hoje, a vencer, em aberto)
+`resumo-do-dia.ts` (os números do topo da lista do dia: vencidos, vencem hoje, a vencer, em aberto),
+`nivel-de-prioridade.ts` (crítica, alta e média: a divisão em terços, empate, quem não venceu)
 e `carteira.ts` (em aberto por atraso e por cliente, com as partes somando o total).
 
 `ensaio.ts` (planilha lida e priorizada sem banco, resumo sem dado de cliente).
@@ -281,7 +282,7 @@ src/
 ├── app/             # rotas (App Router) + API routes em app/api/*/route.ts; na raiz,
 │                    #   loading, error, not-found e icon.svg
 ├── components/       # componentes de UI ('use client' onde há interação)
-│   ├── ui/             # primitivas: Pagina, CabecalhoPagina, Painel, Aviso, KpiCard, Badge,
+│   ├── ui/             # primitivas: Pagina, CabecalhoPagina, Painel, Aviso, KpiCard, Badge, Placa,
 │   │                   #   Botao (+ estiloBotao), BotaoIcone, Icone
 │   ├── FaixaDoDia.tsx    # a faixa escura: quanto cobrar hoje e progresso do dia
 │   ├── FilaCobranca.tsx  # a fila do dia como tabela, com filtro e busca por cliente
@@ -302,6 +303,7 @@ src/
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
 │   ├── linha-do-tempo.ts # domínio puro: "de onde veio isto" de um título, com fontes e lacunas
 │   ├── fotografia.ts   # domínio puro: o que o envio grava (destino, cálculo, REGRA_VERSAO) + link wa.me
+│   ├── nivel-de-prioridade.ts # exibição pura: crítica/alta/média, comparando a fila de hoje
 │   ├── resumo-do-dia.ts # domínio puro: os números da FILA de hoje (faixa e cards)
 │   ├── carteira.ts     # domínio puro: tudo o que está em aberto, por atraso e por cliente
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
@@ -363,18 +365,23 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   reintroduzi-la quebra o sistema em silêncio, porque a cor continua funcionando e só a
   consistência morre.
 - **A cor do domínio é gramática, não estética — e é uma ESCALA de urgência, a mesma em toda
-  tela.** `risco` = atraso longo (mais de 7 dias), `atencao` = atraso leve (1 a 7 dias), **neutro =
-  a vencer** e estados sem urgência própria (promessa, sem resposta), `marca` = pago/recuperado.
+  tela.** `risco` = atraso longo (mais de 7 dias), `atencao` (laranja) = atraso leve (1 a 7 dias) **e
+  vence hoje**, `breve` (amarelo) = vence nos próximos 3 dias, neutro = vence depois disso ou estado
+  sem urgência própria (promessa, sem resposta), `marca` = pago/recuperado. Fora da escala, `aberto`
+  (azul) = dívida total, sem dizer se está atrasada; não é verde porque verde é dinheiro que entrou.
   Fora da fila, `risco` é erro que impede a operação e `atencao` é cuidado (duplicata, prévia
   ainda não gravada). O usuário lê a fila por cor antes de ler o texto. Os tons são dessaturados
   de propósito: vermelho vivo numa lista inteira de inadimplentes vira ruído e para de significar
-  urgência. `Badge` + `tomDaCategoria` (`components/ui/Badge.tsx`) são a fonte única da tradução
-  categoria → cor. (Até 2026-09-23 esta linha dizia "`atencao` = vence em breve", enquanto a tabela
-  aprovada pintava de âmbar o atraso leve; valeu a tela, e o texto foi corrigido.) Verde em
-  "R$ 0,00" não: zero não é conquista.
+  urgência. `tomDoPrazo` e `TOM_DO_NIVEL` (`components/ui/Badge.tsx`) são a fonte única da tradução
+  domínio → cor. (Até 2027-01-01 o que vence em breve era neutro; o amarelo entrou a pedido do
+  usuário, com referência.) Número verde em "R$ 0,00" não: zero não é conquista.
+- **Crítica, Alta e Média são só exibição** (`lib/nivel-de-prioridade.ts`): o terço de maior
+  `dias × valor` entre os clientes vencidos de hoje, o terço seguinte, e o resto com quem não venceu.
+  É comparação dentro da fila, não corte em reais. Não muda ordem, mensagem nem `REGRA_VERSAO`, e é
+  calculada sobre a fila inteira, antes de filtro e busca.
 - **`texto-fraco` passa no contraste AA** (5,00:1 sobre branco, 4,62:1 sobre `linha-hover`), mas
   **não sobre `superficie-afundada`** (4,42:1). Texto pequeno colorido usa o degrau 700: o
-  `atencao-600` fica em 4,45:1. Cor nova de texto se mede antes de entrar — o valor anterior do
+  `atencao-600` fica em 4,03:1 sobre o `atencao-100`. Cor nova de texto se mede antes de entrar — o valor anterior do
   token media 2,55:1 e reprovava em trinta e um lugares.
 - **Verde é a marca E significa "pago" — não é colisão.** O Atlas existe para recuperar dinheiro,
   então marca e sucesso são a mesma ideia; o contexto desambigua (badge verde = pago, botão verde
@@ -390,8 +397,10 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   faixa do dia (`faixa`) é o único bloco escuro dentro da página. Bloco escuro leva `data-escuro`,
   que clareia o contorno de foco. Os tons `faixa-*` são a mesma escala de urgência, clareada para
   ler sobre o verde.
-- **Fundo tingido só nos cards Vencidos e Recuperado** (e nos equivalentes de Dados e do cliente), e
-  só quando há valor. Tingir todos apagaria a diferença entre eles.
+- **Card de indicador tem a cor do que mede, sempre no degrau 50.** Com zero, o cartão mantém a cor e o
+  NÚMERO a perde (`zerado`); apuração que falhou ("—") fica neutra. Contagem que não é dinheiro usa
+  `sobrio`: cartão branco, cor só no ícone (`Placa`). Até 2027-01-01 só Vencidos e Recuperado eram
+  tingidos; o usuário pediu a cor nos demais para ler a criticidade de relance.
 - **Painel da home só mostra número que existe no banco.** A imagem de referência tinha meta do dia,
   variação contra ontem e rosca; nada disso tem dado por trás. Barra sempre com o valor ao lado. As
   partes de um painel somam o total que ele divide, com teste (`carteira.ts`, `resumo-do-dia.ts`,
@@ -720,8 +729,8 @@ vazio enquanto havia dados, e a importação culpava linhas do CSV por uma queda
 
 ## Duplicidade de título é garantida pelo BANCO, não pela aplicação
 
-`idx_titulos_cobranca_unica` (migration 08, **ainda não aplicada no banco do usuário**; até lá vale
-`idx_titulos_nao_pago_unico`, da 07, sem o número da nota) é a fonte de verdade: no máximo um título
+`idx_titulos_cobranca_unica` (migration 08, rodada no banco do usuário em 2027-01-01, segundo o
+próprio) é a fonte de verdade: no máximo um título
 não pago por (cliente, valor, vencimento, número da nota). A checagem em memória
 (`planejarImportacao`) continua existindo para **relatar** duplicatas e evitar ida desnecessária ao
 banco — mas ela não é garantia, porque verificar-e-depois-escrever não é atômico fora do banco.

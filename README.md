@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 582 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 588 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 582 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 588 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -138,8 +138,13 @@ tudo o que está em aberto, não só a fila de hoje:
 > o Atlas mostra um traço em vez de R$ 0,00 de propósito, porque zero seria uma afirmação falsa.
 
 **A cor segue uma escala de urgência, a mesma em todas as telas:** vermelho = atraso longo (mais
-de 7 dias), âmbar = atraso leve (1 a 7 dias), neutro = ainda não venceu, verde = pago ou
-recuperado.
+de 7 dias), laranja = atraso leve (1 a 7 dias) ou vence hoje, amarelo = vence em até 3 dias, verde =
+pago ou recuperado. Azul é o total em aberto, que mistura o atrasado e o que ainda vai vencer.
+
+**Prioridade (Crítica, Alta, Média):** compara os clientes vencidos da lista de hoje pela mesma conta
+que os ordena, dias de atraso × valor. O terço do topo é Crítica, o seguinte é Alta, e os demais são
+Média, junto com quem ainda não venceu. É relativa à lista do dia: o mesmo cliente pode mudar de nível
+quando outros pagam ou entram.
 
 **Fila vazia:** um bloco no lugar da faixa, em duas versões — "Nenhum título em
 aberto" (não há carteira: o botão é importar) ou "Nada para cobrar hoje" (há carteira, e o bloco
@@ -180,6 +185,9 @@ Se o resultado foi **prometeu pagar** ou **sem resposta**, o título não foi en
 ### 3. Importar Planilha (`/upload`)
 
 Tela para subir um arquivo CSV com os títulos de cobrança.
+
+No topo, três etapas mostram onde você está: enviar arquivo, analisar e confirmar. A segunda só fica
+acesa quando o Atlas precisa perguntar algo sobre a planilha.
 
 **Como funciona o upload (duas etapas — prévia e confirmação):**
 
@@ -334,6 +342,8 @@ Tela acessada ao clicar no nome de um cliente na lista do dia. É só de consult
 
 Painel administrativo com visão geral do banco de dados e opções de limpeza. Útil principalmente durante testes.
 
+**Atualizar dados**, no topo, relê os números e a lista de importações, e mostra a hora da leitura.
+
 **Estatísticas exibidas:**
 
 - Total de clientes cadastrados
@@ -346,7 +356,7 @@ Painel administrativo com visão geral do banco de dados e opções de limpeza. 
 **Importações — desfazer uma importação errada:**
 
 A tela lista as últimas 20 importações confirmadas (e as que pararam no meio), com o estado de
-cada uma. **"Desfazer"** tira da fila o que aquela importação trouxe, com uma regra que não abre
+cada uma e um filtro por estado. **"Desfazer"** tira da fila o que aquela importação trouxe, com uma regra que não abre
 exceção:
 
 - Sai só o título que continua **exatamente como a importação deixou**: em aberto e sem nenhuma
@@ -558,7 +568,7 @@ banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 582 casos em 23 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 588 casos em 24 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -703,7 +713,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 23 arquivos, 582 casos — deve passar em ~2s
+npm run test        # 24 arquivos, 588 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -713,7 +723,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  582 passed (582)
+      Tests  588 passed (588)
 ```
 
 ### 1. Testes automatizados
@@ -991,7 +1001,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 582/582 |
+| 1 | Suíte automatizada verde | `npm run test` → 588/588 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -1043,7 +1053,7 @@ src/
 │   ├── Navbar.tsx             # Barra lateral (no celular, no topo), com "Sair"
 │   ├── NavbarWrapper.tsx      # Oculta a navbar no login e em /testar
 │   ├── Marca.tsx              # Símbolo e logotipo do Atlas
-│   └── ui/                    # Primitivas: Pagina, CabecalhoPagina, Painel, Aviso, KpiCard, Badge,
+│   └── ui/                    # Primitivas: Pagina, CabecalhoPagina, Painel, Aviso, KpiCard, Badge, Placa,
 │                              #   Botao, BotaoIcone, Icone
 ├── lib/
 │   ├── supabase.ts            # Cliente do banco (service_role, lazy, só no servidor)
@@ -1108,7 +1118,7 @@ está nos comentários de cabeçalho desses arquivos e em [ARCHITECTURE.md](ARCH
 | **A fila é uma `<table>` de verdade** | São dados tabulares, e o leitor de tela depende da associação célula-cabeçalho para anunciar "Valor em aberto: R$ 5.600,00" em vez de ler números soltos. | `components/FilaCobranca.tsx` |
 | **Rate limit extraído para uma lib com "agora" injetável** | O comportamento que interessa é temporal (janela expira, contagem reinicia). Dentro da rota, só seria observável subindo servidor e esperando cinco minutos. | `lib/rate-limit.ts` |
 | **Cores e tipografia em tokens semânticos** | `bg-superficie`/`text-risco` em vez de `bg-white`/`text-red-600` permite mudar identidade, adicionar tema escuro ou um segundo domínio sem caçar classe por classe. | `app/globals.css` |
-| **A cor é uma escala de urgência, a mesma em toda tela** | Vermelho = atraso longo, âmbar = atraso leve, neutro = a vencer, verde = pago. O card "A vencer" era âmbar e a linha correspondente da tabela, cinza: a mesma coisa em duas cores. O texto secundário foi medido e passa no contraste AA. | `app/globals.css`, `components/ui/Badge.tsx` |
+| **A cor é uma escala de urgência, a mesma em toda tela** | Vermelho = atraso longo, laranja = atraso leve ou vence hoje, amarelo = a vencer, verde = pago, azul = total em aberto. O card "A vencer" era âmbar e a linha correspondente da tabela, cinza: a mesma coisa em duas cores. O texto secundário foi medido e passa no contraste AA. | `app/globals.css`, `components/ui/Badge.tsx` |
 | **Resposta de rota lida por uma função só, no navegador** | Sem sessão, o proxy devolve a chamada de API para o login, e o navegador recebe **200 com o HTML do login**. Lido como sucesso, isso mostrava os botões de exclusão sem números; lido como JSON, travava o botão de análise para sempre. | `lib/resposta-http.ts` |
 | **"Pago" pede confirmação com o valor, em vez de oferecer desfazer** | É o único resultado sem volta. Desfazer seria edição de título, fora de escopo, e mexeria em `resolvido_em`, que sustenta a métrica de recuperado. | `components/ClienteLinha.tsx` |
 | **O último contato vem do banco, não do estado da tela** | O título continua na fila depois do envio; a única pista de envio era a cor do ícone, que sumia ao recarregar — e a mesma pessoa podia ser cobrada duas vezes no dia. | `lib/contato.ts`, `app/page.tsx` |

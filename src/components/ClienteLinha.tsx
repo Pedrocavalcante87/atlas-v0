@@ -17,7 +17,8 @@ import {
   plural,
   rotuloVencimento,
 } from '@/lib/format';
-import Badge, { tomDaCategoria } from './ui/Badge';
+import type { NivelDePrioridade } from '@/lib/nivel-de-prioridade';
+import Badge, { TOM_DO_NIVEL, tomDoPrazo } from './ui/Badge';
 import { BotaoIcone, LinkIcone } from './ui/BotaoIcone';
 import { Botao, BotaoLink } from './ui/Botao';
 import {
@@ -28,6 +29,9 @@ import {
   IconeSemResposta,
   IconeDivisa,
   IconeRetorno,
+  IconeRaio,
+  IconeChama,
+  IconeBandeira,
 } from './ui/Icone';
 import { useAvisos } from './Avisos';
 import type { ContatoDoCliente } from './FilaCobranca';
@@ -37,9 +41,18 @@ interface Props {
   contato: ContatoDoCliente | null;
   /** YYYY-MM-DD do servidor. Vem pronto para servidor e navegador concordarem na hidratação. */
   hoje: string;
+  /** Posição deste cliente entre os vencidos de hoje (lib/nivel-de-prioridade.ts). */
+  nivel: NivelDePrioridade;
   /** Falso quando o filtro ou a busca da fila esconde este cliente. */
   visivel: boolean;
 }
+
+// Ícone e palavra junto da cor: a cor sozinha não chega a quem não a distingue.
+const NIVEL: Record<NivelDePrioridade, { rotulo: string; Icone: typeof IconeRaio }> = {
+  critica: { rotulo: 'Crítica', Icone: IconeRaio },
+  alta: { rotulo: 'Alta', Icone: IconeChama },
+  media: { rotulo: 'Média', Icone: IconeBandeira },
+};
 
 const ROTULO_RESOLVIDO: Record<StatusTitulo, string> = {
   pago: 'pago',
@@ -55,7 +68,7 @@ const ROTULO_RESOLVIDO: Record<StatusTitulo, string> = {
  * dia. Os títulos individuais aparecem ao expandir, porque o cliente pode
  * pagar um e não outro, e o registro de resultado é por título.
  */
-export default function ClienteLinha({ grupo, contato, hoje, visivel }: Props) {
+export default function ClienteLinha({ grupo, contato, hoje, nivel, visivel }: Props) {
   const [aberta, setAberta] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
@@ -67,7 +80,7 @@ export default function ClienteLinha({ grupo, contato, hoje, visivel }: Props) {
   const [dataPromessa, setDataPromessa] = useState('');
   const avisar = useAvisos();
 
-  const { cliente, titulos, valorTotal, categoriaMaisUrgente, diasAtrasoMax, mensagemConsolidada } =
+  const { cliente, titulos, valorTotal, diasAtrasoMax, mensagemConsolidada } =
     grupo;
 
   const pendentes = titulos.filter((t) => !resolvidos[t.id]);
@@ -159,7 +172,23 @@ export default function ClienteLinha({ grupo, contato, hoje, visivel }: Props) {
   }
 
   const rotuloPrazo = rotuloVencimento(diasAtrasoMax, 'curto');
-  const tomPrazo = tomDaCategoria(categoriaMaisUrgente);
+  const prazo = (
+    <Badge tom={tomDoPrazo(diasAtrasoMax)}>
+      <IconePromessa className="w-3 h-3" />
+      {rotuloPrazo}
+    </Badge>
+  );
+  const { rotulo: rotuloNivel, Icone: IconeNivel } = NIVEL[nivel];
+  const prioridade = (
+    <Badge tom={TOM_DO_NIVEL[nivel]}>
+      <IconeNivel className="w-3 h-3" />
+      <span className="xl:hidden sr-only">Prioridade </span>
+      {rotuloNivel}
+    </Badge>
+  );
+  const quantos = pendentes.length > 1 && (
+    <span className="block text-legenda text-texto-suave numero">{pendentes.length} títulos</span>
+  );
   const confirmacaoNaLinha = !aberta && tituloUnico !== null && confirmandoPago === tituloUnico.id;
 
   // Só esconde. O componente continua montado para não perder um envio em
@@ -266,25 +295,34 @@ export default function ClienteLinha({ grupo, contato, hoje, visivel }: Props) {
                 )}
               </div>
             </div>
-            {/* No celular, valor e prazo moram aqui: as colunas deles somem. */}
-            <div className="md:hidden shrink-0 flex flex-col items-end gap-1.5">
+            {/* No celular, valor, prazo e prioridade moram aqui: as colunas deles somem. */}
+            <div className="md:hidden shrink-0 text-right">
               <span className="text-base font-bold text-texto numero whitespace-nowrap">{formatarMoeda(valorTotal)}</span>
-              <Badge tom={tomPrazo}>{rotuloPrazo}</Badge>
+              {quantos}
             </div>
+          </div>
+          <div className="md:hidden mt-2.5 pl-12 flex flex-wrap gap-1.5">
+            {prazo}
+            {prioridade}
           </div>
           {acoes(true)}
         </td>
 
         <td className="hidden md:table-cell px-3 py-3 align-middle text-right whitespace-nowrap">
           <span className="text-base font-bold text-texto numero">{formatarMoeda(valorTotal)}</span>
+          {quantos}
         </td>
 
         <td className="hidden md:table-cell px-3 py-3 align-middle whitespace-nowrap">
-          <Badge tom={tomPrazo}>{rotuloPrazo}</Badge>
+          <div className="flex flex-col items-start gap-1.5">
+            {prazo}
+            {/* Em tela média não cabe mais uma coluna: a prioridade desce para cá. */}
+            <div className="xl:hidden">{prioridade}</div>
+          </div>
         </td>
 
-        <td className="hidden xl:table-cell px-3 py-3 align-middle text-right">
-          <span className="text-corpo text-texto-suave numero">{pendentes.length}</span>
+        <td className="hidden xl:table-cell px-3 py-3 align-middle whitespace-nowrap">
+          {prioridade}
         </td>
 
         <td className="hidden md:table-cell pl-3 pr-5 py-3 align-middle">{acoes(false)}</td>
@@ -383,7 +421,7 @@ export default function ClienteLinha({ grupo, contato, hoje, visivel }: Props) {
                                 {ROTULO_RESOLVIDO[resolvido]}
                               </Badge>
                             ) : (
-                              <Badge tom={tomDaCategoria(t.categoria)}>{rotuloVencimento(t.diasAtraso)}</Badge>
+                              <Badge tom={tomDoPrazo(t.diasAtraso)}>{rotuloVencimento(t.diasAtraso)}</Badge>
                             )}
                             {!resolvido && reentradaDoTitulo && (
                               <Badge tom="neutro">

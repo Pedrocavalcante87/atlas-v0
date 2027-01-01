@@ -15,6 +15,8 @@ interface Props {
   titulo?: ReactNode;
   /** Texto de apoio ao lado do título — contagem, instrução curta. */
   complemento?: ReactNode;
+  /** Placa de ícone antes do título. Com ela, o complemento desce para a linha de baixo. */
+  icone?: ReactNode;
   /** Ação alinhada à direita do cabeçalho. */
   acoes?: ReactNode;
   children: ReactNode;
@@ -23,7 +25,7 @@ interface Props {
   id?: string;
 }
 
-export default function Painel({ titulo, complemento, acoes, children, className = '', id }: Props) {
+export default function Painel({ titulo, complemento, icone, acoes, children, className = '', id }: Props) {
   const idTitulo = id ? `${id}-titulo` : undefined;
   return (
     <section
@@ -32,10 +34,13 @@ export default function Painel({ titulo, complemento, acoes, children, className
     >
       {titulo && (
         <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-3.5 border-b border-borda">
-          <h2 id={idTitulo} className="text-destaque font-semibold text-texto">
-            {titulo}
-          </h2>
-          {complemento && <span className="text-corpo text-texto-suave">{complemento}</span>}
+          {icone}
+          <div className={icone ? 'ml-1 min-w-0 flex-1 basis-0' : 'contents'}>
+            <h2 id={idTitulo} className="text-destaque font-semibold text-texto">
+              {titulo}
+            </h2>
+            {complemento && <p className="text-corpo text-texto-suave">{complemento}</p>}
+          </div>
           {acoes && <div className="ml-auto flex items-center gap-2">{acoes}</div>}
         </header>
       )}

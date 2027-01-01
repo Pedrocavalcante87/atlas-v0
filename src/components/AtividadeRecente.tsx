@@ -45,9 +45,9 @@ export const LIMITE_REGISTROS = 5;
 
 const ESTADO_IMPORTACAO: Record<ImportacaoRecente['status'], { tom: TomBadge; rotulo: string } | null> = {
   confirmada: null,
-  interrompida: { tom: 'atencao', rotulo: 'interrompida' },
-  confirmando: { tom: 'neutro', rotulo: 'gravando' },
-  desfeita: { tom: 'neutro', rotulo: 'desfeita' },
+  interrompida: { tom: 'atencao', rotulo: 'Interrompida' },
+  confirmando: { tom: 'neutro', rotulo: 'Gravando' },
+  desfeita: { tom: 'neutro', rotulo: 'Desfeita' },
 };
 
 // Mesmo vocabulário do histórico do cliente (app/clientes/[id]). "Mensagem

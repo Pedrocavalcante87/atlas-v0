@@ -280,16 +280,17 @@ export default async function HomePage() {
           <KpiCard
             rotulo="Vencidos"
             valor={resumo.vencidos.quantidade}
-            tom={resumo.vencidos.quantidade > 0 ? 'risco' : 'neutro'}
+            tom="risco"
+            zerado={resumo.vencidos.quantidade === 0}
             icone={<IconeAlerta />}
             nota={`${formatarMoeda(resumo.vencidos.valor)} em atraso`}
             className="max-sm:hidden sm:col-span-2 xl:col-span-1"
           />
-          {/* Vence hoje e a vencer são neutros: nada aqui está atrasado ainda
-              (globals.css, escala de urgência). */}
           <KpiCard
             rotulo="Vencem hoje"
             valor={resumo.vencemHoje.quantidade}
+            tom="atencao"
+            zerado={resumo.vencemHoje.quantidade === 0}
             icone={<IconePromessa />}
             nota={formatarMoeda(resumo.vencemHoje.valor)}
             className="max-sm:hidden sm:col-span-2 xl:col-span-1"
@@ -297,6 +298,8 @@ export default async function HomePage() {
           <KpiCard
             rotulo="A vencer"
             valor={resumo.aVencer.quantidade}
+            tom="breve"
+            zerado={resumo.aVencer.quantidade === 0}
             icone={<IconeRelogio />}
             nota={`${formatarMoeda(resumo.aVencer.valor)}, até 3 dias`}
             className="max-sm:hidden sm:col-span-2 xl:col-span-1"
@@ -304,6 +307,8 @@ export default async function HomePage() {
           <KpiCard
             rotulo="Em aberto"
             valor={formatarMoeda(resumo.emAberto.valor)}
+            tom="aberto"
+            zerado={resumo.emAberto.valor === 0}
             icone={<IconeArquivo />}
             nota={plural(resumo.emAberto.quantidade, 'título não pago', 'títulos não pagos')}
             className="sm:col-span-3 xl:col-span-1"
@@ -313,7 +318,8 @@ export default async function HomePage() {
           <KpiCard
             rotulo="Recuperado"
             valor={recuperado === null ? '—' : formatarMoeda(recuperado.total)}
-            tom={recuperado?.total ? 'marca' : 'neutro'}
+            tom={recuperado === null ? 'neutro' : 'marca'}
+            zerado={!recuperado?.total}
             icone={<IconePago />}
             nota={
               recuperado === null
@@ -324,7 +330,7 @@ export default async function HomePage() {
           />
         </section>
 
-        {/* Lado a lado só a partir de 1400px (`largo`): antes disso a coluna
+        {/* Lado a lado só a partir de 1600px (`largo`): antes disso a coluna
             da direita espremeria os botões de cobrança da tabela. */}
         <div className="max-sm:contents largo:flex largo:items-start gap-5 sm:space-y-5 largo:space-y-0">
           {!filaVazia && (

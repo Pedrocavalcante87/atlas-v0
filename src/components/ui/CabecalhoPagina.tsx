@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { IconeVoltar } from './Icone';
+import Placa from './Placa';
 
 // ---------------------------------------------------------------------------
 // Topo de página: o único `h1` da tela, descrição e ações.
@@ -19,9 +20,32 @@ interface Props {
   descricao?: ReactNode;
   voltar?: { href: string; rotulo: string };
   acoes?: ReactNode;
+  /** Com ícone, o topo vira uma faixa clara: para a tela de UMA tarefa (importar). */
+  icone?: ReactNode;
+  /** Desenho à direita da faixa. Só com `icone`, e só a partir de telas médias. */
+  ilustracao?: ReactNode;
 }
 
-export default function CabecalhoPagina({ titulo, descricao, voltar, acoes }: Props) {
+export default function CabecalhoPagina({ titulo, descricao, voltar, acoes, icone, ilustracao }: Props) {
+  if (icone) {
+    return (
+      <header className="mb-5 flex items-center gap-4 sm:gap-5 rounded-lg border border-marca-200 bg-marca-50 px-4 sm:px-6 py-4 sm:py-5 overflow-hidden">
+        <Placa tom="marca" tamanho="lg">
+          {icone}
+        </Placa>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-pagina font-bold text-texto">{titulo}</h1>
+          {descricao && <div className="text-corpo text-texto-suave mt-0.5">{descricao}</div>}
+        </div>
+        {ilustracao && (
+          <div aria-hidden className="hidden md:block shrink-0 -my-5 self-end">
+            {ilustracao}
+          </div>
+        )}
+      </header>
+    );
+  }
+
   return (
     <header className="mb-5">
       {voltar && (

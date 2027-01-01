@@ -888,6 +888,12 @@ e aprovado no mesmo dia ("faça o que você recomenda").
 - **[DECISÃO]** A imagem enviada é base, não versão definitiva, e os painéis podiam ir além dela. Os
   escolhidos usam só dado que já existe: em aberto por atraso, quem mais deve, recuperado por dia.
   Meta do dia e comparação com ontem ficaram fora porque o Atlas não guarda nenhum dos dois.
+- **[DECISÃO]** Segunda rodada, no mesmo dia, pedida com três imagens: cor suave em todos os
+  indicadores, coluna Prioridade, e Importar e Dados redesenhados. Os níveis Crítica, Alta e Média não
+  existiam; o critério (terços de dias × valor entre os vencidos de hoje) foi escolhido na
+  implementação e é só exibição. Corte em reais foi descartado porque depende do porte da empresa, e
+  pelo prazo sozinho uma carteira toda acima de 7 dias sairia inteira crítica. Ficaram fora por não
+  ter dado ou tela por trás: curvas dos cards, notificações, busca por CNPJ, Relatórios e Configurações.
 - **[DECISÃO]** O teste público (`/testar`) só é publicado com este visual.
 - **[HIPÓTESE]** O visual novo ajuda a vender. Como testar: a reação de quem abrir `/testar` e de
   quem vir a lista do dia numa demonstração.

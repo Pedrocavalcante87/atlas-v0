@@ -1,31 +1,47 @@
 import type { ReactNode } from 'react';
-import type { Categoria } from '@/types';
+import { categorizarTitulo } from '@/lib/prioridade';
+import type { NivelDePrioridade } from '@/lib/nivel-de-prioridade';
 
 // ---------------------------------------------------------------------------
 // Etiqueta de estado. É o elemento que carrega a gramática de cor do produto —
-// o usuário lê a fila por cor antes de ler o texto, então estes três tons são
+// o usuário lê a fila por cor antes de ler o texto, então estes tons são
 // informação, não decoração (ver globals.css).
 //
-// `deCategoria` existe para que a tradução categoria-do-domínio → cor viva em
-// UM lugar. Antes cada card repetia o mesmo ternário de três braços, e eles já
+// `tomDoPrazo` e `TOM_DO_NIVEL` existem para que a tradução domínio → cor viva
+// em UM lugar. Antes cada card repetia o mesmo ternário de três braços, e eles já
 // tinham divergido entre si uma vez.
 // ---------------------------------------------------------------------------
 
-export type TomBadge = 'risco' | 'atencao' | 'marca' | 'neutro';
+export type TomBadge = 'risco' | 'atencao' | 'breve' | 'marca' | 'neutro';
 
 const TONS: Record<TomBadge, string> = {
   risco: 'bg-risco-100 text-risco-700',
   atencao: 'bg-atencao-100 text-atencao-700',
+  breve: 'bg-breve-100 text-breve-700',
   marca: 'bg-marca-100 text-marca-800',
   neutro: 'bg-superficie-afundada text-tinta-700',
 };
 
-/** A categoria de urgência do domínio decide o tom. Fonte única desta tradução. */
-export function tomDaCategoria(categoria: Categoria): TomBadge {
-  if (categoria === 'atraso_longo') return 'risco';
-  if (categoria === 'atraso_leve') return 'atencao';
-  return 'neutro';
+/** O prazo decide o tom, pelos cortes do domínio. Fonte única desta tradução. */
+export function tomDoPrazo(diasAtraso: number): TomBadge {
+  switch (categorizarTitulo(diasAtraso)) {
+    case 'atraso_longo':
+      return 'risco';
+    case 'atraso_leve':
+      return 'atencao';
+    case 'preventivo':
+      // Vencer hoje ainda não é atraso, mas é o último dia: mesma cor do leve.
+      return diasAtraso === 0 ? 'atencao' : 'breve';
+    default:
+      return 'neutro';
+  }
 }
+
+export const TOM_DO_NIVEL: Record<NivelDePrioridade, TomBadge> = {
+  critica: 'risco',
+  alta: 'atencao',
+  media: 'breve',
+};
 
 interface Props {
   tom?: TomBadge;

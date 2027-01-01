@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ClienteAgrupado } from '@/types';
 import { paraBusca, plural } from '@/lib/format';
+import { niveisDePrioridade } from '@/lib/nivel-de-prioridade';
 import ClienteLinha from './ClienteLinha';
 import { Botao } from './ui/Botao';
 import { IconeBusca } from './ui/Icone';
@@ -49,11 +50,11 @@ type Filtro = 'todos' | 'vencidos' | 'hoje' | 'a-vencer';
 
 // O cliente entra pelo título MAIS atrasado dele, e por isso em um filtro só:
 // os três somam "Todos".
-const FILTROS: { id: Filtro; rotulo: string; aceita: (diasAtrasoMax: number) => boolean }[] = [
+const FILTROS: { id: Filtro; rotulo: string; cor?: string; aceita: (diasAtrasoMax: number) => boolean }[] = [
   { id: 'todos', rotulo: 'Todos', aceita: () => true },
-  { id: 'vencidos', rotulo: 'Vencidos', aceita: (d) => d > 0 },
-  { id: 'hoje', rotulo: 'Vencem hoje', aceita: (d) => d === 0 },
-  { id: 'a-vencer', rotulo: 'A vencer', aceita: (d) => d < 0 },
+  { id: 'vencidos', rotulo: 'Vencidos', cor: 'bg-risco-500', aceita: (d) => d > 0 },
+  { id: 'hoje', rotulo: 'Vencem hoje', cor: 'bg-atencao-500', aceita: (d) => d === 0 },
+  { id: 'a-vencer', rotulo: 'A vencer', cor: 'bg-breve-500', aceita: (d) => d < 0 },
 ];
 
 const TH = 'px-3 py-2.5 text-legenda font-medium text-texto-suave whitespace-nowrap';
@@ -63,6 +64,7 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
   const [busca, setBusca] = useState('');
 
   const aceita = FILTROS.find((f) => f.id === filtro)!.aceita;
+  const niveis = niveisDePrioridade(grupos);
   const termo = paraBusca(busca);
   const visiveis = new Set(
     grupos
@@ -77,11 +79,14 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
     >
       <header className="px-4 pt-4 pb-3.5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0 flex-1 basis-72">
             <h2 id="fila-titulo" className="text-titulo font-semibold text-texto">
               Quem cobrar primeiro
             </h2>
-            <p className="text-legenda text-texto-suave">Uma linha por cliente, com a mensagem pronta</p>
+            <p className="text-legenda text-texto-suave">
+              Uma linha por cliente, com a mensagem pronta. A prioridade compara dias de atraso × valor entre os
+              vencidos de hoje.
+            </p>
           </div>
           <label className="relative w-full sm:w-60">
             <span className="sr-only">Buscar cliente na lista de hoje</span>
@@ -106,12 +111,18 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
                 type="button"
                 aria-pressed={ativo}
                 onClick={() => setFiltro(f.id)}
-                className={`h-11 sm:h-9 px-3 rounded-full border text-legenda font-medium transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-2 h-11 sm:h-9 px-3.5 rounded-full border text-legenda font-medium transition-colors cursor-pointer ${
                   ativo
                     ? 'bg-marca-700 border-marca-700 text-white'
                     : 'bg-superficie border-borda text-tinta-700 hover:border-borda-forte hover:bg-linha-hover'
                 }`}
               >
+                {f.cor && (
+                  <span
+                    aria-hidden
+                    className={`w-2.5 h-2.5 rounded-full ${f.cor} ${ativo ? 'ring-2 ring-white/70' : ''}`}
+                  />
+                )}
                 {f.rotulo}{' '}
                 <span className="numero">{grupos.filter((g) => f.aceita(g.diasAtrasoMax)).length}</span>
               </button>
@@ -155,8 +166,8 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
             <th scope="col" className={`${TH} text-left`}>
               Prazo
             </th>
-            <th scope="col" className={`${TH} text-right hidden xl:table-cell`}>
-              Títulos
+            <th scope="col" className={`${TH} text-left hidden xl:table-cell`}>
+              Prioridade
             </th>
             <th scope="col" className={`${TH} text-right pr-5`}>
               Ações
@@ -170,6 +181,7 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
               grupo={grupo}
               contato={contatos[grupo.cliente.id] ?? null}
               hoje={hoje}
+              nivel={niveis.get(grupo.cliente.id)!}
               visivel={visiveis.has(grupo.cliente.id)}
             />
           ))}

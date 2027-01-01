@@ -265,3 +265,75 @@ export function IconeVerificar({ className = 'w-4 h-4' }: PropsIcone) {
     </svg>
   );
 }
+
+/** Raio — prioridade crítica. */
+export function IconeRaio({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M8.9 2 3.9 9h3.7l-.6 5 5-7H8.3z" />
+    </svg>
+  );
+}
+
+/** Chama — prioridade alta. */
+export function IconeChama({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M8.3 2c.4 2.3 3.7 3.6 3.7 7.2a4 4 0 0 1-8 0c0-1.6.8-2.6 1.6-3.4.2 1 .7 1.6 1.4 1.8C6.8 5.6 7.1 3.4 8.3 2z" />
+    </svg>
+  );
+}
+
+/** Bandeira — prioridade média. */
+export function IconeBandeira({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M4 14V2.8M4 3.2h7.8L10 6l1.8 2.8H4" />
+    </svg>
+  );
+}
+
+/** Nuvem com seta — área de soltar o arquivo. */
+export function IconeNuvem({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M4.9 12.3H4.5a3.1 3.1 0 0 1-.3-6.2 4 4 0 0 1 7.7-.3 3.3 3.3 0 0 1-.3 6.5h-.5M8 13.8V8.2M6 10l2-2 2 2" />
+    </svg>
+  );
+}
+
+/** Tabela — as colunas da planilha. */
+export function IconeTabela({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M2.5 3h11v10h-11zM2.5 6.3h11M2.5 9.7h11M6.5 6.3V13" />
+    </svg>
+  );
+}
+
+/** Lâmpada — dica. */
+export function IconeLampada({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M6.2 11.2a4.3 4.3 0 1 1 3.6 0v.8H6.2zM6.7 14h2.6" />
+    </svg>
+  );
+}
+
+/** Lixeira — ação que apaga. */
+export function IconeLixeira({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="M3 4.5h10M6.3 4.5V2.8h3.4v1.7M4.2 4.5l.6 8.7h6.4l.6-8.7M6.8 7.2v3.4M9.2 7.2v3.4" />
+    </svg>
+  );
+}
+
+/** Camadas — o conjunto todo. */
+export function IconeCamadas({ className = 'w-4 h-4' }: PropsIcone) {
+  return (
+    <svg {...BASE} className={className}>
+      <path d="m8 2.5 5.7 2.9L8 8.3 2.3 5.4zM2.3 8 8 10.9 13.7 8M2.3 10.7 8 13.6l5.7-2.9" />
+    </svg>
+  );
+}
