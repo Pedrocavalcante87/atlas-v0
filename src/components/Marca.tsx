@@ -33,20 +33,22 @@ export function SimboloAtlas({ className = 'w-5 h-5' }: PropsSimbolo) {
 interface PropsMarca {
   /** Esconde o nome, deixando só o símbolo (espaços estreitos). */
   apenasSimbolo?: boolean;
+  /** Sobre fundo escuro: símbolo em verde claro, para a lâmina em meio tom não sumir. */
+  escura?: boolean;
   className?: string;
 }
 
-export default function Marca({ apenasSimbolo = false, className = '' }: PropsMarca) {
+export default function Marca({ apenasSimbolo = false, escura = false, className = '' }: PropsMarca) {
   return (
     <span className={`inline-flex items-center gap-2 ${className}`}>
-      <SimboloAtlas className="w-5 h-5 shrink-0" />
+      <SimboloAtlas className={escura ? 'w-6.5 h-6.5 shrink-0 text-marca-300' : 'w-5 h-5 shrink-0'} />
       {!apenasSimbolo && (
         // Peso 600 e tracking fechado: o wordmark precisa ler como marca, não
         // como um título qualquer da interface. O símbolo em 20px e o texto em
         // 15px dão ao conjunto altura suficiente para ancorar a barra — em
         // 18px/15px a marca competia de igual para igual com os links de
         // navegação e nada liderava.
-        <span className="font-semibold text-destaque tracking-[-0.025em] leading-none">
+        <span className={`font-semibold ${escura ? 'text-titulo' : 'text-destaque'} tracking-[-0.025em] leading-none`}>
           Atlas
         </span>
       )}

@@ -3,9 +3,11 @@
 /* ===========================================================================
    Atlas — sistema visual
    ---------------------------------------------------------------------------
-   Linguagem: enterprise minimalista. Superfície branca, hierarquia por
-   tipografia e espaçamento, separação por borda de 1px em vez de sombra,
-   raios curtos. Nada aqui é decorativo: cada token tem um papel.
+   Linguagem: verde escuro na ESTRUTURA (barra lateral e faixa do topo),
+   conteúdo claro. A presença da marca fica na casca; dentro dos painéis a
+   cor continua reservada à urgência. Separação por borda de 1px, sem sombra.
+   (Direção aprovada em 2027-01-01; a anterior, toda clara e com raios
+   curtos, foi considerada simples demais para vender.)
 
    COMO USAR: prefira sempre o token semântico (`bg-superficie`, `text-risco`)
    ao valor literal (`bg-white`, `text-red-600`). É isso que permite mudar a
@@ -19,6 +21,10 @@
    =========================================================================== */
 
 @theme {
+  /* Onde a lista do dia ganha a coluna de painéis ao lado. Em rem, como os
+     outros do Tailwind: em px ele sairia da ordem e perderia para o xl. */
+  --breakpoint-largo: 87.5rem;
+
   /* --- Marca -------------------------------------------------------------
      Verde profundo, dessaturado. Longe do verde-WhatsApp e do verde-neon:
      em produto financeiro a cor precisa sustentar leitura longa e parecer
@@ -87,9 +93,24 @@
   --color-atencao-600: #9c6f2c;
   --color-atencao-700: #7e5824;
 
+  /* --- Casca ------------------------------------------------------------
+     As duas superfícies escuras do produto: a barra de navegação e a faixa
+     que abre a lista do dia. Os tons `faixa-*` são a MESMA escala de urgência
+     de risco/atencao/neutro, clareada para se ler sobre o verde escuro. Não
+     use num fundo claro: reprovam no contraste. */
+  --color-casca:          #0d1f1a;
+  --color-casca-ativa:    #235242;
+  --color-casca-texto:    #bbd8ca;
+  --color-faixa:          #1a372f;
+  --color-faixa-trilho:   #35564b;
+  --color-faixa-risco:    #e58f86;
+  --color-faixa-atencao:  #e6bf74;
+  --color-faixa-hoje:     #dfe3ea;
+  --color-faixa-a-vencer: #98a3b5;
+
   /* --- Papéis de superfície ---------------------------------------------
-     Nomeados pelo papel, não pela cor. Um tema escuro futuro redefine só
-     estes seis valores. */
+     Nomeados pelo papel, não pela cor. */
+  --color-fundo:              #f4f6fa;
   --color-superficie:         #ffffff;
   --color-superficie-sutil:   #f8f9fb;
   --color-superficie-afundada: #eff1f5;
@@ -111,13 +132,13 @@
   --color-linha-hover:        #f4f6fa;
 
   /* --- Raios -------------------------------------------------------------
-     Curtos. Cartão de 16px arredondado lê como app de consumo; este produto
-     mostra dinheiro devido. */
-  --radius-xs: 2px;
-  --radius-sm: 3px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
+     Por papel: sm = etiqueta, md = botão, campo e aviso, lg = painel,
+     cartão de indicador e faixa. */
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
 
   /* --- Elevação ----------------------------------------------------------
      Uma sombra só, quase imperceptível, reservada a coisas que flutuam de
@@ -132,20 +153,14 @@
   --shadow-cartao: 0 1px 2px rgb(12 19 34 / 0.04), 0 12px 32px -12px rgb(12 19 34 / 0.10);
 
   /* --- Tipografia ---------------------------------------------------------
-     Duas famílias, com papéis separados — é daqui que vem a assinatura do
-     produto, já que a identidade não usa ornamento:
-
-       sans (Inter)      texto, rótulos, ações. Neutra de propósito.
-       mono (Plex Mono)  DINHEIRO e identificadores (telefone, datas curtas).
-
-     Números em mono não é estética: um painel de cobrança é lido varrendo
-     colunas de valores de cima a baixo, e a mono dá a cada dígito a mesma
-     largura e um desenho que não se confunde (o 0 tem corte, o 1 tem base).
-     Inter com tabular-nums já alinhava; a mono torna o número reconhecível
-     como número à distância, e cria o contraste que uma tela sem ornamento
-     precisa para não parecer chapada. */
+     Uma família: Inter, para texto e para dinheiro. O alinhamento das colunas
+     de valor vem de `tabular-nums` (classe `.numero`), não da fonte. Até
+     2027-01-01 o dinheiro usava IBM Plex Mono; alinhava igual, e dava à tela
+     cara de ferramenta técnica.
+     `font-mono` é só para texto técnico (nome de coluna, frase a digitar) e
+     usa a mono do sistema, sem baixar fonte. */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", monospace;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* --- Escala de tipo -----------------------------------------------------
      Nomeada por PAPEL, não por tamanho. Existe porque a primeira versão deste
@@ -153,32 +168,44 @@
      telas — que é o hábito que um sistema de design serve para eliminar.
      Cada degrau traz altura de linha e espacejamento junto, porque tamanho
      sem os dois não define nada. */
-  --text-micro: 11px;
-  --text-micro--line-height: 14px;
+  --text-micro: 12px;
+  --text-micro--line-height: 16px;
   --text-micro--letter-spacing: 0.01em;
 
-  --text-legenda: 12px;
-  --text-legenda--line-height: 16px;
+  --text-legenda: 13px;
+  --text-legenda--line-height: 18px;
 
-  --text-corpo: 13px;
-  --text-corpo--line-height: 19px;
+  --text-corpo: 14px;
+  --text-corpo--line-height: 20px;
 
-  --text-base: 14px;
-  --text-base--line-height: 21px;
+  --text-base: 15px;
+  --text-base--line-height: 22px;
 
-  --text-destaque: 15px;
-  --text-destaque--line-height: 21px;
+  --text-destaque: 16px;
+  --text-destaque--line-height: 22px;
   --text-destaque--letter-spacing: -0.006em;
 
   --text-titulo: 18px;
   --text-titulo--line-height: 24px;
   --text-titulo--letter-spacing: -0.015em;
 
-  /* Valores dos indicadores. Tracking negativo: número grande em mono abre
-     demais e perde densidade. */
-  --text-cifra: 22px;
-  --text-cifra--line-height: 26px;
-  --text-cifra--letter-spacing: -0.02em;
+  /* O h1 de cada tela (components/ui/CabecalhoPagina). */
+  --text-pagina: 24px;
+  --text-pagina--line-height: 30px;
+  --text-pagina--letter-spacing: -0.025em;
+
+  /* Valores dos indicadores. */
+  --text-cifra: 23px;
+  --text-cifra--line-height: 30px;
+  --text-cifra--letter-spacing: -0.025em;
+
+  /* Um número por tela: o total a cobrar hoje, na faixa da lista do dia. */
+  --text-manchete: 36px;
+  --text-manchete--line-height: 42px;
+  --text-manchete--letter-spacing: -0.03em;
+  --text-manchete-larga: 46px;
+  --text-manchete-larga--line-height: 54px;
+  --text-manchete-larga--letter-spacing: -0.03em;
 
   /* Só na tela de entrada: é a única tela sem barra e sem dado, onde o título
      é a composição inteira e não um rótulo entre números. Fora do login, o
@@ -226,21 +253,18 @@
    Base
    --------------------------------------------------------------------------- */
 body {
-  background: var(--color-superficie-sutil);
+  background: var(--color-fundo);
   color: var(--color-texto);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Todo número de dinheiro e todo identificador (telefone, documento) usa a
-   mono, com largura de dígito fixa. Sem largura fixa a coluna de valores
+/* Todo número de dinheiro e todo identificador (telefone, documento) usa
+   largura de dígito fixa. Sem largura fixa a coluna de valores
    "dança" a cada render e fica impossível comparar de relance — que é
    literalmente a tarefa do usuário na lista do dia. */
 .numero {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
-  letter-spacing: -0.01em; /* Plex Mono é larga; sem isso o valor ocupa espaço demais */
 }
 
 /* Foco visível e consistente. Acessibilidade não é opcional num produto que
@@ -251,4 +275,9 @@ body {
 :where(a, button, input, select, textarea):not([data-foco-proprio]):focus-visible {
   outline: 2px solid var(--color-marca-500);
   outline-offset: 2px;
+}
+
+/* Nas superfícies escuras o verde do foco some; lá o contorno é claro. */
+[data-escuro] :where(a, button):focus-visible {
+  outline-color: var(--color-casca-texto);
 }

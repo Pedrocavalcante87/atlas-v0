@@ -874,6 +874,19 @@ e aprovado no mesmo dia ("faça o que você recomenda").
 - **[ABERTO]** Etapa 2, ler mais formatos (cabeçalho abaixo de um título, data com hora ou ano de
   dois dígitos, DDD em coluna separada, xlsx). Não autorizada; escolher com arquivos reais.
 
+### Novo visual — 2027-01-01
+
+- **[DECISÃO]** O usuário achou a interface simples demais e difícil de vender, e aprovou a direção A
+  da prévia: casca verde-escura, faixa do dia, painéis de 12px, dinheiro em Inter e "Cobrar" em cada
+  linha. Feita no lugar das regras antigas de forma e tipografia (CLAUDE.md §Convenções). Não muda
+  cálculo de prioridade, ordem, mensagem nem banco.
+- **[DECISÃO]** A imagem enviada é base, não versão definitiva, e os painéis podiam ir além dela. Os
+  escolhidos usam só dado que já existe: em aberto por atraso, quem mais deve, recuperado por dia.
+  Meta do dia e comparação com ontem ficaram fora porque o Atlas não guarda nenhum dos dois.
+- **[DECISÃO]** O teste público (`/testar`) só é publicado com este visual.
+- **[HIPÓTESE]** O visual novo ajuda a vender. Como testar: a reação de quem abrir `/testar` e de
+  quem vir a lista do dia numa demonstração.
+
 ### Critério de entrada da Etapa 2
 
 1. Fase 0 executada e resultado registrado como descoberta empírica em [CLAUDE.md](CLAUDE.md).

@@ -3,111 +3,80 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Marca from './Marca';
-import { IconeImportar, IconeSair } from './ui/Icone';
+import { IconeDados, IconeImportar, IconePromessa, IconeSair } from './ui/Icone';
 
-// Barra clara com borda, não a faixa escura de antes: numa ferramenta operada
-// o dia inteiro, o cabeçalho deve desaparecer e deixar a fila ser a única
-// coisa com peso visual na tela.
+// ---------------------------------------------------------------------------
+// Navegação: barra lateral escura a partir de 1024px, barra escura no topo
+// abaixo disso. É o mesmo elemento nos dois casos, só muda a direção — duas
+// navegações no HTML divergem com o tempo.
 //
-// A composição é ancorada à ESQUERDA — marca, régua, navegação, coladas — com
-// as ações empurradas para a direita. A primeira versão espalhava os três
-// grupos com `flex-1` no meio e o resultado era uma barra sem centro de
-// gravidade: nada liderava e sobrava vazio no meio.
+// Só entram telas que existem. Um item de menu que não abre nada tira
+// confiança justamente na demonstração.
 //
-// No celular a barra precisa caber em ~340px úteis. Medido antes desta versão:
-// em 375px de largura a página inteira rolava na horizontal e "Lista do dia"
-// quebrava em três linhas. Abaixo de `sm` a marca fica só com o símbolo e as
-// ações ficam só com o ícone — o texto continua lá para o leitor de tela
-// (`sr-only`), não some.
+// No celular cabem ~340px úteis: só a tela atual mostra o nome, as demais
+// ficam com o ícone e o nome para o leitor de tela (`sr-only`).
+// ---------------------------------------------------------------------------
 
 const LINKS = [
-  { href: '/', rotulo: 'Lista do dia' },
-  { href: '/dados', rotulo: 'Dados' },
+  { href: '/', rotulo: 'Lista do dia', Icone: IconePromessa },
+  { href: '/upload', rotulo: 'Importar planilha', Icone: IconeImportar },
+  { href: '/dados', rotulo: 'Dados', Icone: IconeDados },
 ];
+
+const ITEM =
+  'inline-flex items-center justify-center lg:justify-start gap-2.5 h-11 min-w-11 px-3 rounded-md ' +
+  'text-corpo whitespace-nowrap transition-colors';
+const INATIVO = 'font-medium text-casca-texto hover:text-white hover:bg-faixa';
 
 export default function Navbar() {
   const pathname = usePathname();
 
   return (
-    <header className="bg-superficie border-b border-borda sticky top-0 z-50">
-      <div className="max-w-6xl mx-auto px-4 sm:px-5 h-14 flex items-center">
-        <Link
-          href="/"
-          className="inline-flex items-center text-marca-700 hover:text-marca-800 transition-colors shrink-0"
-          aria-label="Atlas — início"
-        >
-          {/* Cada versão num invólucro próprio: somar `hidden` ao `inline-flex`
-              da Marca deixaria a exibição à mercê da ordem do CSS gerado. */}
-          <span className="sm:hidden">
-            <Marca apenasSimbolo />
-          </span>
-          <span className="hidden sm:inline">
-            <Marca />
-          </span>
-        </Link>
+    <header
+      data-escuro
+      className="bg-casca text-white sticky top-0 z-50 shrink-0 flex items-center gap-1 px-3 h-15
+                 lg:flex-col lg:items-stretch lg:w-56 lg:h-dvh lg:px-3.5 lg:pt-6 lg:pb-5"
+    >
+      <Link
+        href="/"
+        className="inline-flex items-center px-1 lg:px-3 lg:mb-5 mr-auto lg:mr-0 text-white shrink-0"
+        aria-label="Atlas — início"
+      >
+        {/* Cada versão num invólucro próprio: somar `hidden` ao `inline-flex`
+            da Marca deixaria a exibição à mercê da ordem do CSS gerado. */}
+        <span className="sm:hidden">
+          <Marca apenasSimbolo escura />
+        </span>
+        <span className="hidden sm:inline">
+          <Marca escura />
+        </span>
+      </Link>
 
-        {/* Régua vertical curta: separa marca de navegação sem gastar o vazio
-            que antes ficava entre elas. */}
-        <span aria-hidden className="w-px h-5 bg-borda mx-3 sm:mx-4 shrink-0" />
-
-        <nav aria-label="Principal" className="flex items-center gap-0.5">
-          {LINKS.map(({ href, rotulo }) => {
-            const ativo = href === '/' ? pathname === '/' : pathname.startsWith(href);
-            return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={ativo ? 'page' : undefined}
-                // O item ativo ganha fundo, não só peso: com a barra clara e
-                // texto pequeno, a diferença entre 400 e 500 era sutil demais
-                // para dizer onde você está.
-                className={`text-corpo px-2.5 h-8 inline-flex items-center rounded-md whitespace-nowrap transition-colors ${
-                  ativo
-                    ? 'text-texto font-medium bg-superficie-afundada'
-                    : 'text-texto-suave font-medium hover:text-texto hover:bg-superficie-sutil'
-                }`}
-              >
-                {rotulo}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="flex-1" />
-
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Ação principal da barra. Secundária de propósito: importar
-              planilha é uma tarefa ocasional, e um botão sólido aqui competiria
-              todo dia com o botão de enviar cobrança, que é a ação que importa. */}
-          <Link
-            href="/upload"
-            aria-current={pathname.startsWith('/upload') ? 'page' : undefined}
-            className={`inline-flex items-center gap-1.5 h-8 px-2 sm:px-3 text-corpo font-medium rounded-md
-                       border border-borda-forte text-texto
-                       hover:bg-superficie-sutil hover:border-tinta-400
-                       active:bg-superficie-afundada transition-colors ${
-                         pathname.startsWith('/upload') ? 'bg-superficie-afundada' : 'bg-superficie'
-                       }`}
-          >
-            <IconeImportar className="w-3.5 h-3.5 text-texto-suave" />
-            <span className="sr-only sm:not-sr-only">Importar planilha</span>
-          </Link>
-
-          {/* Sair é POST (ver api/logout/route.ts): um link de saída seria
-              disparado pelo prefetch do Next. Funciona sem JavaScript. */}
-          <form action="/api/logout" method="post">
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 text-corpo font-medium rounded-md
-                         text-texto-suave hover:text-texto hover:bg-superficie-sutil
-                         active:bg-superficie-afundada transition-colors cursor-pointer"
+      <nav aria-label="Principal" className="flex lg:flex-col gap-1">
+        {LINKS.map(({ href, rotulo, Icone }) => {
+          const ativo = href === '/' ? pathname === '/' : pathname.startsWith(href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={ativo ? 'page' : undefined}
+              className={`${ITEM} ${ativo ? 'font-semibold text-white bg-casca-ativa' : INATIVO}`}
             >
-              <IconeSair className="w-3.5 h-3.5" />
-              <span className="sr-only sm:not-sr-only">Sair</span>
-            </button>
-          </form>
-        </div>
-      </div>
+              <Icone className="w-4.5 h-4.5 shrink-0" />
+              <span className={ativo ? 'max-[22.4rem]:sr-only' : 'sr-only sm:not-sr-only'}>{rotulo}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* Sair é POST (ver api/logout/route.ts): um link de saída seria
+          disparado pelo prefetch do Next. Funciona sem JavaScript. */}
+      <form action="/api/logout" method="post" className="lg:mt-auto">
+        <button type="submit" className={`${ITEM} ${INATIVO} lg:w-full cursor-pointer`}>
+          <IconeSair className="w-4.5 h-4.5 shrink-0" />
+          <span className="sr-only sm:not-sr-only">Sair</span>
+        </button>
+      </form>
     </header>
   );
 }

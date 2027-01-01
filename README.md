@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 502 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 526 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 502 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 526 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -97,7 +97,7 @@ O cookie não guarda a senha: ele carrega uma data de validade e uma assinatura 
 
 O login tem limite de **10 tentativas por IP a cada 5 minutos**; passando disso, a resposta é 429 até a janela expirar. A comparação de e-mail e senha é feita em tempo constante, e as duas sempre rodam — encerrar na primeira falha faria o tempo de resposta revelar que o e-mail estava certo.
 
-**Sair** fica no canto direito da barra superior e encerra a sessão **neste navegador**. Como não existe lista de sessões no servidor, ele não derruba a sessão em outros aparelhos; para isso, troque o e-mail ou a senha.
+**Sair** fica no fim da barra lateral (no celular, à direita da barra do topo) e encerra a sessão **neste navegador**. Como não existe lista de sessões no servidor, ele não derruba a sessão em outros aparelhos; para isso, troque o e-mail ou a senha.
 
 > **Para testadores:** em desenvolvimento local sem credencial configurada, o login é ignorado e você entra direto. Em produção sem credencial o app responde 503 em vez de liberar o acesso.
 
@@ -107,8 +107,10 @@ O login tem limite de **10 tentativas por IP a cada 5 minutos**; passando disso,
 
 É a tela central do sistema. Ao abrir, ela já mostra **somente os títulos urgentes do dia**, sem precisar filtrar nada.
 
-**Cabeçalho:** a data, o resumo do dia ("13 títulos de 10 clientes · R$ 22.666,55 na fila de
-hoje") e a hora em que o banco foi lido, com um link para ler de novo.
+**Cabeçalho:** a data e a hora em que o banco foi lido, com um botão para ler de novo.
+
+**Faixa do dia:** quanto há para cobrar hoje, em quantos títulos e clientes, dividido por prazo, e
+quantos clientes da lista já foram contatados hoje.
 
 **Cards de resumo no topo** — aparecem sempre, inclusive com a fila vazia (zero aqui é um zero
 lido do banco; leitura que falha mostra o aviso de erro, nunca cards zerados):
@@ -121,8 +123,15 @@ lido do banco; leitura que falha mostra o aviso de erro, nunca cards zerados):
 | **Em aberto** | Soma de todos os títulos não pagos, na fila ou não (inclui promessa, sem resposta e o que vence depois de 3 dias) |
 | **Recuperado** | Quanto foi efetivamente pago nos últimos 30 dias |
 
-Os cards de contagem levam à seção correspondente da fila. As definições moram em
-`lib/resumo-do-dia.ts` (testadas).
+No celular aparecem só **Em aberto** e **Recuperado**, depois da fila: as contagens já estão na faixa
+e nos filtros. As definições moram em `lib/resumo-do-dia.ts` (testadas).
+
+**Painéis da carteira**, ao lado da fila (abaixo dela em telas menores). Diferente da faixa, contam
+tudo o que está em aberto, não só a fila de hoje:
+
+- **Em aberto por atraso**: no prazo, 1 a 7, 8 a 30, 31 a 60 e mais de 60 dias.
+- **Quem mais deve**: os cinco clientes com o maior valor em aberto.
+- **Recuperado por dia**: os pagamentos marcados nos últimos 30 dias. Some quando não houve nenhum.
 
 > O card **Recuperado** é a métrica que mais importa: é o dinheiro que voltou para o caixa. Se
 > aparecer "—", a apuração não pôde ser feita (normalmente falta rodar a migration do banco) —
@@ -132,7 +141,7 @@ Os cards de contagem levam à seção correspondente da fila. As definições mo
 de 7 dias), âmbar = atraso leve (1 a 7 dias), neutro = ainda não venceu, verde = pago ou
 recuperado.
 
-**Fila vazia:** um bloco compacto em vez da tela inteira, em duas versões — "Nenhum título em
+**Fila vazia:** um bloco no lugar da faixa, em duas versões — "Nenhum título em
 aberto" (não há carteira: o botão é importar) ou "Nada para cobrar hoje" (há carteira, e o bloco
 diz quantos títulos seguem em aberto fora da fila).
 
@@ -140,18 +149,19 @@ diz quantos títulos seguem em aberto fora da fila).
 cobrança (envio, promessa, sem resposta, pago). Cada lado é uma leitura própria; se falhar, o
 bloco diz que não carregou, e a fila continua funcionando.
 
-**Seções da fila:**
+**Ordem da fila** ("Quem cobrar primeiro"). Os filtros **Todos, Vencidos, Vencem hoje e A vencer** e a
+busca por nome só escondem linhas, nunca mudam a ordem:
 
-- **Vencidos — cobrar hoje**: títulos já passados do vencimento, ordenados por prioridade (quem está há mais tempo com valor maior aparece primeiro).
-- **A vencer — enviar lembrete**: títulos que vencem hoje ou em até 3 dias, ordenados pelo mais próximo do vencimento.
+- **Vencidos**, primeiro: títulos já passados do vencimento, ordenados por prioridade (quem está há mais tempo com valor maior aparece primeiro).
+- **Vencem hoje e a vencer**, depois: títulos que vencem hoje ou em até 3 dias, ordenados pelo mais próximo do vencimento.
 
 > Títulos que vencem em mais de 3 dias **não aparecem** — o sistema só mostra o que é urgente.
 
 **A fila é uma tabela, com uma linha por cliente — não por título.** Se um cliente tem 3 títulos em aberto, ele aparece uma única vez na lista — cobrar a pessoa, não cada título isolado, evita mandar várias mensagens separadas pra mesma pessoa no mesmo dia.
 
-**Cada linha mostra:** nome do cliente (clicável → histórico), telefone, valor total em aberto, maior atraso e quantidade de títulos. Logo abaixo do nome aparece **quando foi o último contato** ("Contatado hoje às 10:32", "Último contato há 3 dias") e, se o título voltou para a fila, **por quê** ("promessa de 12/09 vencida", "voltou após sem resposta"). O cabeçalho de cada seção conta os clientes e mostra quantos **já foram contatados hoje** — o título continua na fila depois do envio, e é isso que evita cobrar a mesma pessoa duas vezes no dia.
+**Cada linha mostra:** nome do cliente (clicável → histórico), valor total em aberto, maior atraso e quantidade de títulos. Logo abaixo do nome aparece **quando foi o último contato** ("Contatado hoje às 10:32", "Último contato há 3 dias") e, se o título voltou para a fila, **por quê** ("promessa de 12/09 vencida", "voltou após sem resposta"). A faixa do dia mostra quantos **já foram contatados hoje** — o título continua na fila depois do envio, e é isso que evita cobrar a mesma pessoa duas vezes no dia.
 
-À direita ficam três ações padronizadas em ícone: **enviar pelo WhatsApp** (abre a conversa com a mensagem pronta e registra o envio), **ligar** (abre o discador) e **marcar como pago**. Marcar como pago **pede confirmação**, dizendo o valor: é o único resultado sem volta, e a tela não oferece desfazer.
+À direita ficam três ações: **Cobrar** (abre a conversa com a mensagem pronta e registra o envio; vira **Reenviar** para quem já foi contatado hoje), **ligar** (abre o discador) e **marcar como pago**. Marcar como pago **pede confirmação**, dizendo o valor: é o único resultado sem volta, e a tela não oferece desfazer.
 
 **Ao expandir a linha** (seta à esquerda) aparecem:
 
@@ -542,7 +552,7 @@ banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 502 casos em 21 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 526 casos em 22 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -682,7 +692,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 21 arquivos, 502 casos — deve passar em ~2s
+npm run test        # 22 arquivos, 526 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -692,7 +702,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  502 passed (502)
+      Tests  526 passed (526)
 ```
 
 ### 1. Testes automatizados
@@ -712,14 +722,15 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 | `src/lib/sessao.test.ts` | 25 | Cookie de sessão: assinatura válida, recusa de valor forjado ou adulterado, expiração verificada no servidor, vínculo com o segredo |
 | `src/lib/supabase-io.test.ts` | 20 | Política de acesso ao banco: prazo (timeout), classificação de falha de infraestrutura, paginação que busca **todas** as páginas |
 | `src/lib/resposta-http.test.ts` | 16 | Como o navegador lê a resposta de uma rota: sessão expirada (o desvio para `/login` chega como 200 com HTML), queda de rede e corpo que não é JSON nunca viram sucesso nem botão travado |
-| `src/lib/format.test.ts` | 15 | Formatação de exibição: plural, telefone, datas sem passar por fuso, `timestamp` do banco lido como UTC, rótulo de vencimento |
+| `src/lib/format.test.ts` | 23 | Formatação de exibição: plural, telefone, datas sem passar por fuso, `timestamp` do banco lido como UTC, rótulo de vencimento |
 | `src/lib/mapeamento.test.ts` | 17 | Mapeamento de colunas: assinatura do cabeçalho (ordem não importa, coluna a mais importa), mapeamento escolhido na tela (coluna inexistente, campo faltando, a mesma coluna para dois campos), exemplos por coluna e telefones que juntam nomes diferentes |
 | `src/lib/desfazer-importacao.test.ts` | 13 | Desfazer importação: o que sai (só aberto sem histórico) e o que fica (pago, com cobrança registrada), com o valor; quais estados podem ser desfeitos; relatório da função do banco lido sem inventar número; banco sem a migration-04 |
 | `src/lib/lote-importacao.test.ts` | 13 | Lote de importação: id válido, prazo da prévia, por que um lote não pode ser confirmado (já confirmado, em andamento, expirado) e reconhecer banco sem a migration-03 |
 | `src/lib/importacao.test.ts` | 14 | Gravação do lote: caminho normal, conflito de unicidade (duas importações simultâneas) e falhas que não são conflito |
 | `src/lib/fuso.test.ts` | 19 | Que dia é hoje na empresa com o servidor em UTC, Brasília ou Tóquio, perto da meia-noite; "vence hoje" e "vence amanhã" na mensagem; fuso inválido recusado |
 | `src/lib/contato.test.ts` | 13 | Último contato por cliente, o rótulo "hoje às 10:32" / "há 3 dias" e o de retorno à fila (promessa para hoje não é "vencida") |
-| `src/lib/recuperacao.test.ts` | 10 | Janela de 30 dias e soma da receita recuperada |
+| `src/lib/recuperacao.test.ts` | 13 | Janela de 30 dias, soma da receita recuperada e a série por dia, que soma o mesmo total |
+| `src/lib/carteira.test.ts` | 12 | Faixas de atraso e maiores devedores: as partes somam o "em aberto" do indicador |
 | `src/lib/credenciais.test.ts` | 9 | Normalização de e-mail e derivação do segredo de sessão a partir das duas partes |
 | `src/lib/rate-limit.test.ts` | 9 | Contagem dentro da janela, expiração e expurgo de entradas velhas (o "agora" é parâmetro, então o teste acerta o relógio) |
 
@@ -763,7 +774,7 @@ O repositório traz dois CSVs prontos para exercitar a importação:
 | Colunas identificadas | CLIENTE → nome, CELULAR → telefone, VL_TOTAL → valor, VENCTO → data_vencimento |
 
 > Os vencimentos desses arquivos estão em julho e agosto de 2026. Dependendo de quando você
-> testar, eles caem todos em **Vencidos** e a seção **A vencer** fica vazia — o que é o
+> testar, eles caem todos em **Vencidos** e o filtro **A vencer** fica zerado — o que é o
 > comportamento correto, não um defeito. Para exercitar a seção preventiva, edite algumas datas
 > para hoje, amanhã e daqui a 3 dias.
 
@@ -799,19 +810,19 @@ estado uns para os outros.
 
 #### Cenário 1 — Fluxo completo
 
-1. Clique em **"Importar planilha"**, na barra superior, e arraste ou selecione `teste_varejo.csv`.
+1. Clique em **"Importar planilha"**, na barra lateral, e arraste ou selecione `teste_varejo.csv`.
 2. Clique em **"Analisar planilha"**. Confira a prévia contra a tabela da seção anterior:
    11 prontos, 2 ignorados, separador `;`, colunas identificadas, e a amostra com os valores e as
    datas lidos. **Nada foi gravado ainda.**
 3. Clique em **"Confirmar importação de 11 títulos"** → o relatório deve informar 11 títulos
    importados.
-4. Vá para a **Lista do dia** e confira que os clientes aparecem na seção correta e ordenados por
-   prioridade (maior `dias × valor` no topo, entre os vencidos).
+4. Vá para a **Lista do dia** e confira que os clientes aparecem com os vencidos primeiro, por
+   prioridade (maior `dias × valor` no topo), e sob o filtro certo.
 5. Expanda uma linha → a mensagem deve citar o primeiro nome, o valor formatado em R$ e os dias de
    atraso. Cliente com mais de um título deve ter **uma** mensagem consolidada citando todos.
-6. Clique em **enviar pelo WhatsApp** → abre o WhatsApp Web/app com o texto preenchido. De volta ao
-   Atlas, a linha passa a dizer **"Contatado hoje às HH:MM"**, e o cabeçalho da seção, quantos já
-   foram contatados hoje.
+6. Clique em **Cobrar** → abre o WhatsApp Web/app com o texto preenchido. De volta ao
+   Atlas, a linha passa a dizer **"Contatado hoje às HH:MM"**, o botão vira
+   **Reenviar**, e a faixa do dia conta mais um cliente contatado.
 7. Registre **"Pago"** num título → a tela pede confirmação dizendo o valor. Confirme → aquele
    título some, e um aviso no canto confirma o registro; a linha do cliente continua se ele ainda
    tiver outros.
@@ -969,7 +980,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 502/502 |
+| 1 | Suíte automatizada verde | `npm run test` → 526/526 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -1012,11 +1023,14 @@ src/
 │       ├── upload-csv/confirmar/route.ts # Confirmação — grava clientes e títulos no banco
 │       └── dados/route.ts                # Estatísticas e limpeza
 ├── components/
-│   ├── FilaCobranca.tsx       # A fila como <table> — uma seção (vencidos / a vencer)
+│   ├── FilaCobranca.tsx       # A fila como <table>, com filtro por prazo e busca por nome
+│   ├── FaixaDoDia.tsx         # Quanto cobrar hoje, por prazo, e progresso do dia
+│   ├── PaineisDaCarteira.tsx  # Em aberto por atraso e quem mais deve
+│   ├── RecuperadoPorDia.tsx   # Pagamentos dos últimos 30 dias, um traço por dia
 │   ├── ClienteLinha.tsx       # Linha do cliente: totais, último contato, ações e expansão com os títulos
 │   ├── Avisos.tsx             # Avisos flutuantes de registro (provedor no layout)
-│   ├── Navbar.tsx             # Barra de navegação, com "Sair"; no celular, só ícones
-│   ├── NavbarWrapper.tsx      # Oculta a navbar na tela de login
+│   ├── Navbar.tsx             # Barra lateral (no celular, no topo), com "Sair"
+│   ├── NavbarWrapper.tsx      # Oculta a navbar no login e em /testar
 │   ├── Marca.tsx              # Símbolo e logotipo do Atlas
 │   └── ui/                    # Primitivas: Pagina, CabecalhoPagina, Painel, Aviso, KpiCard, Badge,
 │                              #   Botao, BotaoIcone, Icone
@@ -1024,7 +1038,8 @@ src/
 │   ├── supabase.ts            # Cliente do banco (service_role, lazy, só no servidor)
 │   ├── supabase-io.ts         # Política de acesso: prazo, falha de dependência, paginação
 │   ├── prioridade.ts          # Priorização, agrupamento e ciclo de vida (estaNaFilaHoje)
-│   ├── recuperacao.ts         # Apuração da receita recuperada
+│   ├── carteira.ts            # Tudo em aberto, por atraso e por cliente
+│   ├── recuperacao.ts         # Apuração da receita recuperada, total e por dia
 │   ├── csv-import.ts          # Aliases de coluna, normalização, validação e plano de importação
 │   ├── arquivo-csv.ts         # Bytes → grade de células, ou o motivo de não abrir
 │   ├── situacao.ts            # O título ainda é devido? (situação, pagamento, saldo)
