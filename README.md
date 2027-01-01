@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 526 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 582 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 526 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 582 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -167,7 +167,7 @@ busca por nome só escondem linhas, nunca mudam a ordem:
 
 - A **mensagem de cobrança consolidada**, gerada automaticamente (texto pronto para copiar ou enviar)
 - Botões **"Enviar pelo WhatsApp"** — abre o WhatsApp com a mensagem consolidada preenchida e registra o envio em todos os títulos em aberto daquele cliente — e **"Ligar"**, com o número
-- Uma lista compacta com cada título individual do cliente: valor, data de vencimento, situação e seus próprios botões de resultado — **Pago** (com confirmação), **Prometeu pagar** (pede a data, que não pode estar no passado) e **Sem resposta** — porque o cliente pode pagar um título e não outro
+- Uma lista compacta com cada título individual do cliente: valor, data de vencimento, número da nota (quando a planilha traz), situação e seus próprios botões de resultado — **Pago** (com confirmação), **Prometeu pagar** (pede a data, que não pode estar no passado) e **Sem resposta** — porque o cliente pode pagar um título e não outro
 
 Ao registrar um resultado, aquele título some da lista do dia na hora, e um **aviso no canto da tela** confirma o que foi gravado ("Fulano: pagamento de R$ 500,00 registrado."). A linha do cliente continua aparecendo enquanto ele tiver outros títulos pendentes.
 
@@ -218,6 +218,7 @@ antes de reimportar.
 | `telefone` | telefone, celular, whatsapp, fone, tel, mobile... |
 | `valor` | valor, montante, vl_titulo, vl_total, saldo, total, amount... |
 | `data_vencimento` | vencimento, vencto, due_date, dt_vencimento, prazo, venc... |
+| `numero_nota` (opcional) | nf, nota_fiscal, numero_nota, duplicata, numero_titulo, numero_documento... |
 
 **Se o sistema não reconhecer as colunas, ele pergunta.** Em vez de recusar o arquivo, a análise
 abre uma tela com uma escolha por campo (nome, telefone, valor, vencimento), cada coluna do arquivo
@@ -229,6 +230,10 @@ vez". Na prévia, **"Alterar colunas"** volta para essa escolha a qualquer momen
 **Se duas colunas servem para o mesmo campo, ele também pergunta.** "Valor" e "Saldo" com números
 diferentes, ou "Data" e "Vencimento" com dias diferentes: cobrar pela coluna errada é cobrar o valor
 errado, então a escolha é sua. Se as duas dizem a mesma coisa em todas as linhas, não há pergunta.
+
+**O número da nota separa cobranças iguais.** Com ele, duas notas do mesmo cliente com o mesmo valor
+e vencimento são duas cobranças; sem ele, contam como uma. Títulos que já estavam no Atlas sem o
+número passam a tê-lo na próxima importação que o trouxer, sem virar cobrança repetida.
 
 **Título pago ou cancelado na planilha não entra.** O Atlas lê colunas como Situação, Status, Pago?,
 Valor pago e Data de pagamento, e a prévia mostra quantos ficaram fora. Um texto que ele não conhece
@@ -490,6 +495,7 @@ titulos
   importacao_id    UUID        (nullable, FK → importacoes, ON DELETE SET NULL —
                                 de que importação veio)
   importacao_linha INTEGER     (nullable — de que linha do arquivo veio)
+  numero_nota      TEXT        (nullable — número da nota, quando a planilha traz)
 
 importacoes                    (um por análise de arquivo)
   id               UUID (PK)
@@ -506,8 +512,8 @@ importacao_linhas              (o que a prévia leu; ficam após confirmar e des
   id               UUID (PK)
   importacao_id    UUID (FK → importacoes, ON DELETE CASCADE)
   linha            INTEGER     (único por importação)
-  nome, telefone, valor, data_vencimento
-  original         JSONB       (nullable — as 4 células mapeadas como vieram no arquivo)
+  nome, telefone, valor, data_vencimento, numero_nota
+  original         JSONB       (nullable — as células mapeadas como vieram no arquivo)
 
 interacoes
   id               UUID (PK)
@@ -530,11 +536,11 @@ interacoes
 **Índice que carrega uma regra de negócio:**
 
 ```sql
-idx_titulos_nao_pago_unico
-  UNIQUE (cliente_id, valor, data_vencimento) WHERE status <> 'pago'
+idx_titulos_cobranca_unica
+  UNIQUE (cliente_id, valor, data_vencimento, COALESCE(numero_nota, '')) WHERE status <> 'pago'
 ```
 
-No máximo um título **não pago** por cliente/valor/vencimento. É isso que impede que importar o
+No máximo um título **não pago** por cliente/valor/vencimento/número da nota. É isso que impede que importar o
 mesmo arquivo em duas abas ao mesmo tempo gere cobrança em duplicidade. O recorte
 `WHERE status <> 'pago'` é intencional: um título já **pago** com os mesmos valores não bloqueia no
 banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
@@ -552,7 +558,7 @@ banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 526 casos em 22 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 582 casos em 23 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -582,7 +588,12 @@ supabase/migration-04-desfazer-importacao.sql
 supabase/migration-05-trilha-de-auditoria.sql
 supabase/migration-06-trilha-imutavel.sql
 supabase/migration-07-titulo-nao-pago-unico.sql
+supabase/migration-08-numero-da-nota.sql
 ```
+
+A **08** guarda o número da nota, para duas notas do mesmo cliente com valor e vencimento iguais não
+contarem como uma. Não apaga nada. **Rode antes de usar esta versão**: sem ela, analisar um arquivo
+falha com a instrução de rodá-la. Depois dela, não rode de novo a 02 nem a 07; elas se recusam.
 
 A **07** faz a garantia contra cobrança repetida valer também para título em promessa ou sem
 resposta. **Ela pode apagar cópias** em aberto e sem histórico: rode antes o diagnóstico que está no
@@ -692,7 +703,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 22 arquivos, 526 casos — deve passar em ~2s
+npm run test        # 23 arquivos, 582 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -702,7 +713,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  526 passed (526)
+      Tests  582 passed (582)
 ```
 
 ### 1. Testes automatizados
@@ -980,7 +991,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 526/526 |
+| 1 | Suíte automatizada verde | `npm run test` → 582/582 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -1069,7 +1080,8 @@ supabase/
 ├── migration-04-desfazer-importacao.sql  # Desfazer uma importação (função no banco)
 ├── migration-05-trilha-de-auditoria.sql  # Fotografia do envio e linha original (auditoria)
 ├── migration-06-trilha-imutavel.sql      # Histórico de cobrança e lotes não se apagam
-└── migration-07-titulo-nao-pago-unico.sql # Índice único de título não pago
+├── migration-07-titulo-nao-pago-unico.sql # Índice único de título não pago
+└── migration-08-numero-da-nota.sql       # Número da nota na identidade do título
 
 teste.csv          # Planilha de exemplo — caso simples
 teste_varejo.csv   # Planilha de exemplo — caso realista (ERP, formatos misturados, linhas ruins)
@@ -1090,7 +1102,7 @@ está nos comentários de cabeçalho desses arquivos e em [ARCHITECTURE.md](ARCH
 | **Toda leitura do banco é paginada e tem prazo** | O PostgREST corta a resposta em 1000 linhas — medido neste projeto: com 1149 títulos não pagos, um `select` sem paginar devolveu 1000, e a fila perdia o resto em silêncio. E sem prazo, uma queda de DNS deixava a home carregando por mais de um minuto. | `lib/supabase-io.ts` |
 | **Lista vazia nunca pode significar "a consulta falhou"** | Falha de leitura vira exceção e aviso em vermelho; `/dados` esconde os botões de limpeza enquanto o estado real for desconhecido — já foi possível ver "0 títulos" por erro de leitura e clicar em "Limpar tudo" logo abaixo. | `app/page.tsx`, `app/dados/page.tsx` |
 | **Valor ambíguo é recusado, não adivinhado** | `1.500` é mil e quinhentos em BR e um e cinquenta em US. O sistema gravava **R$ 1,50 no lugar de R$ 1.500** sem avisar. Uma cobrança recusada e visível é melhor que uma errada e silenciosa. | `lib/csv-import.ts` |
-| **Unicidade garantida por índice parcial no banco, não por checagem no app** | Duas abas confirmando a mesma importação passavam pelas duas checagens antes de qualquer gravação. Só o banco resolve corrida; o app trata o conflito e reporta como duplicata. | `supabase/migration-07…`, `lib/importacao.ts` |
+| **Unicidade garantida por índice parcial no banco, não por checagem no app** | Duas abas confirmando a mesma importação passavam pelas duas checagens antes de qualquer gravação. Só o banco resolve corrida; o app trata o conflito e reporta como duplicata. | `supabase/migration-08…`, `lib/importacao.ts` |
 | **Prévia e confirmação compartilham a mesma validação** | Sem isso, uma linha aprovada na prévia podia ser recusada na gravação — e há um teste de paridade só para travar essa divergência. | `lib/csv-import.ts` + `csv-import.test.ts` |
 | **"—" em vez de "R$ 0,00" quando a apuração não pôde ser feita** | Zero é uma afirmação sobre dinheiro. Se o dado não existe, o certo é dizer que não existe. | `lib/recuperacao.ts` |
 | **A fila é uma `<table>` de verdade** | São dados tabulares, e o leitor de tela depende da associação célula-cabeçalho para anunciar "Valor em aberto: R$ 5.600,00" em vez de ler números soltos. | `components/FilaCobranca.tsx` |

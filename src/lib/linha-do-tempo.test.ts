@@ -62,6 +62,16 @@ describe('montarLinhaDoTempo — origem', () => {
     expect(l.naoSabe.join('\n')).toContain('nome que estava no arquivo não foi guardado');
   });
 
+  it('número da nota: diz a célula de onde veio, ou que foi anotado depois', () => {
+    const arquivo = { nome: 'Ana', telefone: '5511987654321', valor: 1500, data_vencimento: '2026-12-01' };
+    const comNota = { ...TITULO, numero_nota: '21' };
+    const veio = montarLinhaDoTempo(comNota, [], LOTE, 14, { ...arquivo, original: { nome: 'Ana', numero_nota: 'NF 021' } });
+    expect(tudo(veio)).toContain('Número da nota = "NF 021"');
+    expect(veio.naoSabe.join('\n')).not.toContain('número da nota');
+    const depois = montarLinhaDoTempo(comNota, [], LOTE, 14, { ...arquivo, original: { nome: 'Ana' } });
+    expect(depois.naoSabe.join('\n')).toContain('De que arquivo veio o número da nota (21)');
+  });
+
   it('título sem lote: só o que o título tem, e a lacuna explicada', () => {
     const l = montarLinhaDoTempo({ ...TITULO, importacao_id: null, importacao_linha: null }, [], null, 14);
     expect(l.eventos).toHaveLength(1);

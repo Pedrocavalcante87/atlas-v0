@@ -371,6 +371,12 @@ export default function ClienteLinha({ grupo, contato, hoje, visivel }: Props) {
                             </span>
                             <span className="text-legenda text-texto-suave">
                               venc. <span className="numero">{formatarData(t.data_vencimento)}</span>
+                              {t.numero_nota && (
+                                <>
+                                  {' · nota '}
+                                  <span className="numero break-all">{t.numero_nota}</span>
+                                </>
+                              )}
                             </span>
                             {resolvido ? (
                               <Badge tom={resolvido === 'pago' ? 'marca' : 'neutro'}>

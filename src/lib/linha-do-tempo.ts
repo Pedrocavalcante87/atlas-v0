@@ -16,7 +16,7 @@
 
 import { categorizarTitulo, REGRA_VERSAO } from './prioridade';
 import { telefoneDoLink } from './fotografia';
-import { descreverLeitura, type PerfilDeData, type PerfilDeValor } from './csv-import';
+import { descreverLeitura, normalizarNota, type PerfilDeData, type PerfilDeValor } from './csv-import';
 import { CAMPO_NOTA, CAMPOS, ROTULO_DA_NOTA, ROTULO_DO_CAMPO, type Campo, type OrigemDoMapeamento } from './mapeamento';
 import {
   dataLocalISO,
@@ -46,6 +46,7 @@ export interface TituloParaLinhaDoTempo {
   criado_em: string;
   importacao_id: string | null;
   importacao_linha: number | null;
+  numero_nota?: string | null;
 }
 
 export interface InteracaoParaLinhaDoTempo {
@@ -204,7 +205,12 @@ function eventosDaOrigem(
     return [];
   }
 
+  // O número pode ter sido anotado por uma importação posterior à que criou o
+  // título (`completar_notas`), e o banco não guarda qual foi.
+  const notaDepois = `De que arquivo veio o número da nota (${titulo.numero_nota}): ele foi anotado depois que o título já existia.`;
+
   if (!titulo.importacao_id || !lote) {
+    if (titulo.numero_nota && !titulo.importacao_id) naoSabe.push(notaDepois);
     const linhaConhecida = titulo.importacao_linha != null;
     naoSabe.push(
       linhaConhecida
@@ -273,6 +279,8 @@ function eventosDaOrigem(
     );
     fontes.push('importacao_linhas: nome, telefone, valor, data_vencimento');
   }
+
+  if (titulo.numero_nota && original && normalizarNota(original[CAMPO_NOTA]) !== titulo.numero_nota) naoSabe.push(notaDepois);
 
   detalhes.push(gravado);
 
