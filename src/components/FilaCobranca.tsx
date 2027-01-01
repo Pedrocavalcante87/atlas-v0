@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ClienteAgrupado } from '@/types';
 import { paraBusca, plural } from '@/lib/format';
+import { CLIENTES_POR_VEZ, quantosDesenhar } from '@/lib/lista-aos-poucos';
 import { passaNoFiltro, type FiltroDaFila } from '@/lib/filtro-da-fila';
 import { niveisDePrioridade } from '@/lib/nivel-de-prioridade';
 import ClienteLinha from './ClienteLinha';
@@ -24,7 +25,11 @@ import { IconeBusca } from './ui/Icone';
 // filtro que não acha ninguém diz isso e oferece a volta — cobrança escondida
 // sem aviso é cobrança perdida.
 //
-// As linhas escondidas continuam MONTADAS (`visivel={false}`): desmontar
+// Só os primeiros clientes à vista são desenhados; "Mostrar mais" traz os
+// seguintes (lib/lista-aos-poucos.ts). Contagem, filtro, busca e ordem olham a
+// fila inteira, e o rodapé diz quantos ficaram abaixo.
+//
+// As linhas que já apareceram continuam MONTADAS (`visivel={false}`): desmontar
 // jogaria fora o erro de um envio que ainda estava sendo registrado.
 //
 // `table` de verdade, não `div` com grid: são dados tabulares, e leitor de
@@ -66,16 +71,30 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
   const { filtro, setFiltro } = useRecorte();
   const [busca, setBusca] = useState('');
 
-  const niveis = niveisDePrioridade(grupos);
+  const niveis = useMemo(() => niveisDePrioridade(grupos), [grupos]);
   const termo = paraBusca(busca);
-  const visiveis = new Set(
-    grupos
-      .filter((g) => passaNoFiltro(filtro, g.titulos) && paraBusca(g.cliente.nome).includes(termo))
-      .map((g) => g.cliente.id),
-  );
+  const visiveis = grupos.filter((g) => passaNoFiltro(filtro, g.titulos) && paraBusca(g.cliente.nome).includes(termo));
 
   // O primeiro à vista que ainda falta: o único botão em verde cheio da lista.
-  const proximo = grupos.find((g) => visiveis.has(g.cliente.id) && !contatos[g.cliente.id]?.hoje)?.cliente.id;
+  const posicaoDoProximo = visiveis.findIndex((g) => !contatos[g.cliente.id]?.hoje);
+  const proximo = visiveis[posicaoDoProximo]?.cliente.id;
+
+  // Guardado junto do recorte: mudou o filtro ou a busca, volta ao começo.
+  const recorte = `${filtro}|${termo}`;
+  const [pedidos, setPedidos] = useState({ recorte, quantos: CLIENTES_POR_VEZ });
+  const quantos = quantosDesenhar(
+    pedidos.recorte === recorte ? pedidos.quantos : CLIENTES_POR_VEZ,
+    posicaoDoProximo,
+    visiveis.length,
+  );
+  const desenhados = new Set(visiveis.slice(0, quantos).map((g) => g.cliente.id));
+  const restantes = visiveis.length - quantos;
+
+  // Quem já foi desenhado continua montado; quem nunca foi não tem nada a
+  // perder. Montar os 20 mil escondidos fazia cada letra da busca levar 6 s.
+  const [montados, setMontados] = useState(desenhados);
+  const atuais = [...desenhados].every((id) => montados.has(id)) ? montados : new Set([...montados, ...desenhados]);
+  if (atuais !== montados) setMontados(atuais);
 
   return (
     <section
@@ -128,10 +147,10 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
       </header>
 
       <p className="sr-only" role="status">
-        {plural(visiveis.size, 'cliente na lista', 'clientes na lista')}
+        {plural(visiveis.length, 'cliente na lista', 'clientes na lista')}
       </p>
 
-      {visiveis.size === 0 && (
+      {visiveis.length === 0 && (
         <div className="border-t border-borda px-4 py-5 flex flex-wrap items-center gap-3">
           <p className="text-corpo text-texto-suave">Nenhum cliente da lista de hoje com esse filtro.</p>
           <Botao
@@ -146,7 +165,7 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
         </div>
       )}
 
-      <table className={`w-full border-collapse ${visiveis.size === 0 ? 'hidden' : 'max-md:block'}`}>
+      <table className={`w-full border-collapse ${visiveis.length === 0 ? 'hidden' : 'max-md:block'}`}>
         <caption className="sr-only">Clientes para cobrar hoje, do mais urgente ao menos urgente</caption>
         <thead className="hidden md:table-header-group">
           <tr className="border-y border-borda bg-cabecalho">
@@ -174,7 +193,7 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
           </tr>
         </thead>
         <tbody className="max-md:block">
-          {grupos.map((grupo) => (
+          {grupos.filter((g) => atuais.has(g.cliente.id)).map((grupo) => (
             <ClienteLinha
               key={grupo.cliente.id}
               grupo={grupo}
@@ -182,11 +201,26 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
               hoje={hoje}
               nivel={niveis.get(grupo.cliente.id)!}
               proximo={grupo.cliente.id === proximo}
-              visivel={visiveis.has(grupo.cliente.id)}
+              visivel={desenhados.has(grupo.cliente.id)}
             />
           ))}
         </tbody>
       </table>
+
+      {restantes > 0 && (
+        <div className="border-t border-borda px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-corpo text-texto-suave">
+            Mostrando os <span className="numero">{quantos}</span> primeiros de{' '}
+            <span className="numero">{visiveis.length.toLocaleString('pt-BR')}</span> clientes.
+          </p>
+          <Botao
+            className="max-sm:w-full max-sm:h-11"
+            onClick={() => setPedidos({ recorte, quantos: quantos + CLIENTES_POR_VEZ })}
+          >
+            Mostrar mais {Math.min(CLIENTES_POR_VEZ, restantes)}
+          </Botao>
+        </div>
+      )}
     </section>
   );
 }
