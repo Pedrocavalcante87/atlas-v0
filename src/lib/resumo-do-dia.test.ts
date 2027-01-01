@@ -12,6 +12,14 @@ describe('resumirDia', () => {
     expect(r.aVencer).toEqual({ quantidade: 2, valor: 25 });
   });
 
+  it('divide os vencidos em atraso longo (mais de 7 dias) e leve, sem perder nenhum', () => {
+    const fila = [t(8, 100), t(7, 50), t(1, 0.1), t(0, 30), t(-1, 9)];
+    const r = resumirDia(fila, fila);
+    expect(r.atrasoLongo).toEqual({ quantidade: 1, valor: 100 });
+    expect(r.atrasoLeve).toEqual({ quantidade: 2, valor: 50.1 });
+    expect(r.atrasoLongo.valor + r.atrasoLeve.valor).toBeCloseTo(r.vencidos.valor, 2);
+  });
+
   it('a fila soma os três grupos e conta clientes distintos', () => {
     const fila = [t(5, 100, 'a'), t(2, 50, 'a'), t(0, 10, 'b'), t(-1, 1, 'c')];
     const r = resumirDia(fila, fila);

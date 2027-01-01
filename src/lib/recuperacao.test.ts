@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   somarRecuperado,
+  recuperadoPorDia,
   inicioJanelaRecuperacao,
   JANELA_RECUPERACAO_DIAS,
   type TituloRecuperavel,
@@ -87,5 +88,35 @@ describe('somarRecuperado', () => {
     dentro.setDate(dentro.getDate() - 1);
     const comOffsetPostgres = dentro.toISOString().replace('Z', '+00:00');
     expect(somarRecuperado([{ valor: 42, resolvido_em: comOffsetPostgres }], 30, AGORA)).toBe(42);
+  });
+});
+
+describe('recuperadoPorDia', () => {
+  it('traz todos os dias da janela, do mais antigo a hoje, com zero onde não houve pagamento', () => {
+    const serie = recuperadoPorDia([], 30, AGORA);
+    expect(serie).toHaveLength(31);
+    expect(serie[0]).toEqual({ dia: '2026-07-11', valor: 0 });
+    expect(serie[30]).toEqual({ dia: '2026-08-10', valor: 0 });
+  });
+
+  it('a soma dos dias é igual ao total do indicador', () => {
+    const titulos: TituloRecuperavel[] = [
+      { valor: 0.1, resolvido_em: diasAtras(1) },
+      { valor: 0.2, resolvido_em: diasAtras(1) },
+      { valor: 1500.5, resolvido_em: diasAtras(30) },
+      { valor: 999, resolvido_em: diasAtras(31) },
+      { valor: 777, resolvido_em: null },
+      { valor: 40, resolvido_em: diasAtras(-1) },
+    ];
+    const serie = recuperadoPorDia(titulos, 30, AGORA);
+    const soma = serie.reduce((s, d) => s + d.valor, 0);
+    expect(soma).toBeCloseTo(somarRecuperado(titulos, 30, AGORA), 2);
+    expect(serie[29].valor).toBe(0.3);
+    expect(serie).toHaveLength(31);
+  });
+
+  it('o dia é o da empresa: pago às 22h de Brasília não cai no dia seguinte', () => {
+    const serie = recuperadoPorDia([{ valor: 10, resolvido_em: '2026-08-06T01:00:00+00:00' }], 30, AGORA);
+    expect(serie.find((d) => d.valor > 0)?.dia).toBe('2026-08-05');
   });
 });

@@ -17,6 +17,26 @@ export function plural(n: number, singular: string, pluralForma: string): string
   return `${n} ${Math.abs(n) === 1 ? singular : pluralForma}`;
 }
 
+// Partículas e tipo de empresa não identificam ninguém: "Oficina do Zé" é OZ,
+// não OD, e "Mercado Central Ltda" é MC.
+const FORA_DAS_INICIAIS = new Set(['da', 'de', 'do', 'das', 'dos', 'e', 'ltda', 'me', 'epp', 'eireli', 'sa', 's/a']);
+
+/** Até duas letras para o quadrado ao lado do nome. Enfeite de leitura, nunca identificação. */
+export function iniciais(nome: string): string {
+  const palavras = nome.split(/\s+/).filter((p) => /[\p{L}\p{N}]/u.test(p));
+  const uteis = palavras.filter((p) => !FORA_DAS_INICIAIS.has(p.toLowerCase().replace(/\.$/, '')));
+  return (uteis.length > 0 ? uteis : palavras)
+    .slice(0, 2)
+    .map((p) => p.match(/[\p{L}\p{N}]/u)?.[0] ?? '')
+    .join('')
+    .toUpperCase();
+}
+
+/** Minúsculas e sem acento, para comparar o que a pessoa digita com um nome. */
+export function paraBusca(texto: string): string {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
 /** Telefone só com dígitos vira exibição legível: +55 11 98888-7777. */
 export function formatarTelefone(digitos: string): string {
   const m = digitos.match(/^(\d{2})(\d{2})(\d{4,5})(\d{4})$/);
