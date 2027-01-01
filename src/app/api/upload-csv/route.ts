@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { excessoDeLinhas, excessoDeTamanho } from '@/lib/limites-da-importacao';
 import { supabase } from '@/lib/supabase';
 import { calcularDiasAtraso, categorizarTitulo } from '@/lib/prioridade';
 import {
@@ -45,7 +46,6 @@ const LOTE_IDS_EM_FILTRO = 100;
 // §6, duplicações agora resolvidas).
 // ---------------------------------------------------------------------------
 
-const MAX_LINHAS = 20_000; // teto de sanidade para um upload de planilha de PME
 
 /** Linhas por insert em `importacao_linhas` — mesmo tamanho de lote da gravação de títulos. */
 const LOTE_LINHAS_ENCENADAS = 500;
@@ -225,6 +225,8 @@ export async function POST(request: NextRequest) {
   if (!file) {
     return NextResponse.json({ error: 'Arquivo não encontrado.' }, { status: 400 });
   }
+  const grandeDemais = excessoDeTamanho(file.size);
+  if (grandeDemais) return NextResponse.json({ error: grandeDemais }, { status: 400 });
 
   // ---- Passo 0: abrir o arquivo (lib/arquivo-csv.ts) ----
   // Codificação, separador, aspas, cabeçalho e o número físico de cada linha.
@@ -237,12 +239,8 @@ export async function POST(request: NextRequest) {
   const { headers } = arquivo;
   const totalLinhas = arquivo.linhas.length;
 
-  if (totalLinhas > MAX_LINHAS) {
-    return NextResponse.json(
-      { error: `Arquivo com ${totalLinhas} linhas excede o limite de ${MAX_LINHAS} por importação. Divida em arquivos menores.` },
-      { status: 400 },
-    );
-  }
+  const excesso = excessoDeLinhas(totalLinhas);
+  if (excesso) return NextResponse.json({ error: excesso }, { status: 400 });
 
   const assinatura = assinaturaDoCabecalho(headers);
 
@@ -452,6 +450,7 @@ export async function POST(request: NextRequest) {
     errors: importErrors,
     linhasIgnoradas,
     fora: lida.fora,
+    telefonesEscolhidos: lida.telefonesEscolhidos,
     acentosPerdidos: arquivo.acentosPerdidos,
     colunasDetectadas,
     separadorDetectado,

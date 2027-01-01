@@ -531,21 +531,56 @@ export function telefoneComFormaBrasileira(telefone: string): boolean {
   return /^55[1-9][1-9](?:[2-8]\d{7}|9\d{8})$/.test(telefone);
 }
 
+/** Separa dois números escritos na mesma célula. */
+const ENTRE_TELEFONES = /[/;,|\n]|\s(?:ou|e)\s|(?<=\d)\s*(?=[(+])/i;
+/** Com " - " também, que só serve na segunda tentativa: "98765 - 4321" é um número só. */
+const ENTRE_TELEFONES_COM_TRACO = /[/;,|\n]|\s(?:ou|e)\s|(?<=\d)\s*(?=[(+])|\s[-–—]\s/i;
+
+const partesComDigito = (raw: string, separador: RegExp) => raw.split(separador).filter((p) => /\d/.test(p));
+
 /**
  * Normaliza o telefone de uma célula e, se não tiver a forma de um número
  * brasileiro, diz por quê — em linguagem que aponta o que corrigir na planilha.
  * É o que a prévia usa; `validarLinhaRecebida` aplica o mesmo critério depois.
+ *
+ * Dois números na célula ("(11) 98765-4321 / (11) 3322-1100") não recusam mais o
+ * título: vale o primeiro celular completo, que é quem recebe WhatsApp, e na
+ * falta dele o primeiro fixo completo. `escolhidoEntreVarios` existe para a
+ * prévia mostrar qual foi usado. Número sem DDD não empresta o do vizinho, e
+ * pedaços de números diferentes nunca são juntados.
  */
 export function validarTelefone(
   raw: string,
-): { ok: true; telefone: string } | { ok: false; motivo: string } {
+): { ok: true; telefone: string; escolhidoEntreVarios?: true } | { ok: false; motivo: string } {
   const digitos = raw.replace(/\D/g, '');
   if (!digitos) {
     return { ok: false, motivo: `Telefone inválido — "${raw.trim()}"` };
   }
 
+  const partes = partesComDigito(raw, ENTRE_TELEFONES);
+  // "99912-3456/78" tem 11 dígitos: juntos, virariam um celular de outro DDD.
+  const saoVarios = partes.length > 1 && partes[0].replace(/\D/g, '').length >= 8;
+
   const telefone = limparTelefone(raw);
-  if (telefoneComFormaBrasileira(telefone)) return { ok: true, telefone };
+  if (!saoVarios && telefoneComFormaBrasileira(telefone)) return { ok: true, telefone };
+
+  for (const tentativa of [partes, partesComDigito(raw, ENTRE_TELEFONES_COM_TRACO)]) {
+    if (tentativa.length < 2) continue;
+    const completos = tentativa.map(limparTelefone).filter(telefoneComFormaBrasileira);
+    const usado = completos.find((t) => t.length === 13) ?? completos[0];
+    if (!usado) continue;
+    // O mesmo número escrito duas vezes não é uma escolha.
+    const unico = completos.length === tentativa.length && completos.every((t) => t === usado);
+    return unico ? { ok: true, telefone: usado } : { ok: true, telefone: usado, escolhidoEntreVarios: true };
+  }
+  if (saoVarios) {
+    return {
+      ok: false,
+      motivo:
+        `Mais de um telefone e nenhum completo — "${raw.trim()}". Deixe na célula um número com DDD ` +
+        `(2 dígitos) mais 8 dígitos (fixo) ou 9 (celular).`,
+    };
+  }
 
   if (digitos.length === 8 || digitos.length === 9) {
     return {

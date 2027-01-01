@@ -22,14 +22,19 @@ export type NivelDePrioridade = 'critica' | 'alta' | 'media';
 export function niveisDePrioridade(
   fila: Pick<ClienteAgrupado, 'cliente' | 'scoreTotal' | 'diasAtrasoMax'>[],
 ): Map<string, NivelDePrioridade> {
-  const pontos = fila.filter((g) => g.diasAtrasoMax > 0).map((g) => g.scoreTotal);
+  const pontos = fila.filter((g) => g.diasAtrasoMax > 0).map((g) => g.scoreTotal).sort((a, b) => b - a);
+  // Quantos estão estritamente à frente de cada pontuação: a posição da primeira
+  // vez que ela aparece, então empate fica no mesmo nível. Contar de novo para
+  // cada cliente levava 2 s com 20 mil deles.
+  const aFrente = new Map<number, number>();
+  pontos.forEach((p, i) => {
+    if (!aFrente.has(p)) aFrente.set(p, i);
+  });
 
   return new Map(
     fila.map((g) => {
       if (g.diasAtrasoMax <= 0) return [g.cliente.id, 'media'];
-      // Conta quem está estritamente à frente: empate fica no mesmo nível.
-      const aFrente = pontos.filter((p) => p > g.scoreTotal).length;
-      const parte = aFrente / pontos.length;
+      const parte = aFrente.get(g.scoreTotal)! / pontos.length;
       return [g.cliente.id, parte < 1 / 3 ? 'critica' : parte < 2 / 3 ? 'alta' : 'media'];
     }),
   );

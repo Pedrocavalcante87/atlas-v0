@@ -24,8 +24,10 @@ export const DIAS_SILENCIO_SEM_RESPOSTA = 3;
  *
  *  1 → até 2026-12-31.
  *  2 → "vence hoje"/"vence amanhã" no lugar de "em 0 dias"/"em 1 dias", e
- *      "hoje" no fuso da empresa em vez do relógio do servidor (lib/fuso.ts). */
-export const REGRA_VERSAO = 2;
+ *      "hoje" no fuso da empresa em vez do relógio do servidor (lib/fuso.ts).
+ *  3 → empresa é chamada pelo nome inteiro, não pela primeira palavra
+ *      (lib/como-chamar.ts). */
+export const REGRA_VERSAO = 3;
 
 /** Retorna quantos dias se passaram desde o vencimento.
  *  Positivo = já vencido. Negativo = ainda vai vencer.

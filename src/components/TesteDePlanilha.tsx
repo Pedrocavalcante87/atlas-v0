@@ -8,10 +8,12 @@ import { IconeArquivo, IconeImportar } from '@/components/ui/Icone';
 import KpiCard from '@/components/ui/KpiCard';
 import Painel from '@/components/ui/Painel';
 import FormMapeamento from '@/components/FormMapeamento';
+import TelefonesEscolhidos from '@/components/TelefonesEscolhidos';
 import PerguntasDaPrevia from '@/components/PerguntasDaPrevia';
 import { rotuloDoSeparador, type ArquivoAberto } from '@/lib/arquivo-csv';
 import { abrirPlanilha, ensaiar, resumoDoEnsaio, type Parecer, type ResultadoDoEnsaio } from '@/lib/ensaio';
 import { formatarData, formatarMoeda, formatarTelefone, plural, rotuloVencimento } from '@/lib/format';
+import { LIMITE_DE_LINHAS } from '@/lib/limites-da-importacao';
 import { amostrasPorColuna, type Mapeamento } from '@/lib/mapeamento';
 import type { Respostas } from '@/lib/leitura-planilha';
 
@@ -112,7 +114,8 @@ export default function TesteDePlanilha() {
             {arrastando ? 'Solte o arquivo aqui' : 'Escolha a sua planilha de contas a receber'}
           </p>
           <p className="mt-0.5 text-legenda text-texto-suave">
-            Em CSV, com nome, telefone, valor e vencimento. No Excel: Arquivo › Salvar como › CSV
+            Em CSV, com nome, telefone, valor e vencimento. No Excel: Arquivo › Salvar como › CSV.
+            Até {LIMITE_DE_LINHAS}.
           </p>
         </label>
         {etapa.tipo === 'recusado' && (
@@ -230,6 +233,8 @@ function Resultado({
           Os acentos aparecem como � e já vieram assim. Exporte o arquivo de novo do sistema de origem.
         </Aviso>
       )}
+
+      <TelefonesEscolhidos itens={r.telefonesEscolhidos} />
 
       {r.fusoes.length > 0 && (
         <Aviso

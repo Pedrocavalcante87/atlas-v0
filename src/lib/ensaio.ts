@@ -14,12 +14,10 @@
 import type { Cliente, ClienteAgrupado, Titulo } from '@/types';
 import { abrirCsv, decodificar, type ArquivoAberto } from './arquivo-csv';
 import { clientesParaUpsert, descreverLeitura, planejarImportacao, type LinhaImportacao } from './csv-import';
-import { interpretar, type Interpretacao, type LinhaIgnorada, type Respostas } from './leitura-planilha';
+import { interpretar, type Interpretacao, type LinhaIgnorada, type Respostas, type TelefoneEscolhido } from './leitura-planilha';
+import { excessoDeLinhas } from './limites-da-importacao';
 import { fusoesPorTelefone, type FusaoPorTelefone, type Mapeamento } from './mapeamento';
 import { agruparPorCliente, priorizarTitulos } from './prioridade';
-
-/** O mesmo teto da rota de prévia. */
-export const MAX_LINHAS_DO_ENSAIO = 20_000;
 
 export interface ResultadoDoEnsaio {
   totalLinhas: number;
@@ -31,6 +29,7 @@ export interface ResultadoDoEnsaio {
   duplicatas: number;
   ignoradas: LinhaIgnorada[];
   fora: { motivo: string; quantidade: number; valor: number }[];
+  telefonesEscolhidos: TelefoneEscolhido[];
   fusoes: FusaoPorTelefone[];
   /** A lista do dia, como apareceria hoje. */
   fila: ClienteAgrupado[];
@@ -42,10 +41,8 @@ export function abrirPlanilha(bytes: Uint8Array): { ok: true; arquivo: ArquivoAb
   const texto = decodificar(bytes);
   if (!texto.ok) return texto;
   const abertura = abrirCsv(texto.texto);
-  if (abertura.ok && abertura.arquivo.linhas.length > MAX_LINHAS_DO_ENSAIO) {
-    return { ok: false, motivo: `O arquivo tem mais de ${MAX_LINHAS_DO_ENSAIO} linhas. Divida em arquivos menores.` };
-  }
-  return abertura;
+  const excesso = abertura.ok ? excessoDeLinhas(abertura.arquivo.linhas.length) : null;
+  return excesso ? { ok: false, motivo: excesso } : abertura;
 }
 
 export function ensaiar(
@@ -90,6 +87,7 @@ export function ensaiar(
       duplicatas: plano.duplicatas,
       ignoradas: lida.ignoradas,
       fora: lida.fora,
+      telefonesEscolhidos: lida.telefonesEscolhidos,
       fusoes: fusoesPorTelefone(lidos),
       fila: agruparPorCliente(naFila),
       maisAdiante: lidos.length - naFila.length,
@@ -149,6 +147,7 @@ export function resumoDoEnsaio(
     for (const [m, n] of [...porMotivo].sort((a, b) => b[1] - a[1])) l.push(`  ${n}x ${m}`);
     l.push(
       `Clientes na lista de hoje: ${r.fila.length}`,
+      `Clientes com mais de um telefone na célula: ${r.telefonesEscolhidos.length}`,
       `Telefones com nomes diferentes: ${r.fusoes.length}`,
       `Colunas usadas: ${Object.values(r.mapeamento).filter(Boolean).join(', ')}`,
     );
