@@ -26,7 +26,10 @@ create table if not exists titulos (
   -- De que importação e de que linha do arquivo veio (migration-03). Nulo para
   -- o que não veio de importação.
   importacao_id   uuid,
-  importacao_linha integer
+  importacao_linha integer,
+  -- Número da nota, já normalizado pela aplicação (migration-08). Nulo = a
+  -- planilha não trazia.
+  numero_nota     text
 );
 
 create table if not exists interacoes (
@@ -58,9 +61,9 @@ create index if not exists idx_interacoes_titulo_id on interacoes(titulo_id);
 create index if not exists idx_titulos_resolvido_em on titulos(resolvido_em)
   where resolvido_em is not null;
 
--- No máximo UM título NÃO PAGO por (cliente, valor, vencimento).
+-- No máximo UM título NÃO PAGO por (cliente, valor, vencimento, número da nota).
 --
--- A importação trata essa tripla como identidade de uma cobrança, mas
+-- Essa é a identidade de uma cobrança para a importação, mas
 -- verificar-antes-de-escrever não é atômico fora do banco. Sem este índice,
 -- duas importações simultâneas do mesmo arquivo gravam a mesma cobrança duas
 -- vezes (medido: 40 linhas viraram 80 títulos, com as duas respostas dizendo
@@ -69,11 +72,10 @@ create index if not exists idx_titulos_resolvido_em on titulos(resolvido_em)
 -- O recorte é `<> 'pago'`, não `= 'aberto'`: promessa e sem resposta são pausas
 -- da MESMA dívida (ver supabase/migration-07). Título pago fica de fora do
 -- índice porque uma cobrança nova igual é possível; quem decide é a pessoa, na
--- prévia da importação.
-create unique index if not exists idx_titulos_nao_pago_unico
-  on titulos (cliente_id, valor, data_vencimento)
+-- prévia da importação. Sem número, a nota conta como '' (ver migration-08).
+create unique index if not exists idx_titulos_cobranca_unica
+  on titulos (cliente_id, valor, data_vencimento, coalesce(numero_nota, ''))
   where status <> 'pago';
-
 
 
 -- Lote de importação (ver migration-03 para o porquê). A prévia grava aqui o
@@ -99,8 +101,9 @@ create table if not exists importacao_linhas (
   telefone        text not null,
   valor           numeric not null,
   data_vencimento date not null,
-  -- Células como vieram no arquivo, só as quatro mapeadas (migration-05).
+  -- Células como vieram no arquivo, só as mapeadas (migration-05).
   original        jsonb,
+  numero_nota     text,  -- migration-08
   unique (importacao_id, linha)
 );
 
@@ -209,6 +212,39 @@ do $$ begin
 exception when undefined_object then null; end $$;
 do $$ begin
   grant execute on function desfazer_importacao(uuid) to service_role;
+exception when undefined_object then null; end $$;
+
+
+-- Anota o número da nota em títulos que não o têm. Numa função porque são
+-- milhares de linhas com valores diferentes, e uma a uma seriam milhares de
+-- requisições. Só preenche o vazio: nunca troca um número, nem toca em pago.
+create or replace function completar_notas(p_notas jsonb)
+returns integer
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_quantos integer;
+begin
+  update titulos t
+     set numero_nota = n.numero_nota
+    from jsonb_to_recordset(p_notas) as n(id uuid, numero_nota text)
+   where t.id = n.id
+     and t.numero_nota is null
+     and t.status <> 'pago'
+     and n.numero_nota <> '';
+  get diagnostics v_quantos = row_count;
+  return v_quantos;
+end;
+$$;
+
+revoke all on function completar_notas(jsonb) from public;
+do $$ begin
+  revoke all on function completar_notas(jsonb) from anon, authenticated;
+exception when undefined_object then null; end $$;
+do $$ begin
+  grant execute on function completar_notas(jsonb) to service_role;
 exception when undefined_object then null; end $$;
 
 

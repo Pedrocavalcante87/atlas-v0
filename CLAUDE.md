@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 526 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 582 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,15 +234,15 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 526 casos, todos em src/lib/
+npm run test    # vitest — 582 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 526 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 582 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
 nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
 `recuperacao.ts` (apuração), `supabase-io.ts` (classificação de falha, paginação por cursor),
-`importacao.ts` (máquina de estados de conflito), `mapeamento.ts` (validação do mapeamento
+`importacao.ts` (máquina de estados de conflito), número da nota (`numero-da-nota.test.ts`: escrita única, plano com nota, corrida pelo título antigo), `mapeamento.ts` (validação do mapeamento
 escolhido, assinatura do cabeçalho, telefones que juntam nomes), `desfazer-importacao.ts` (o que sai
 e o que fica, relatório da função lido sem inventar número), `sessao.ts` (assinatura, expiração e recusa de
 cookie forjado), `rate-limit.ts` (janela, reinício e expurgo de entradas velhas), `credenciais.ts`
@@ -328,7 +328,8 @@ supabase/
 ├── migration-04-desfazer-importacao.sql  # função desfazer_importacao + status 'desfeita' (banco existente)
 ├── migration-05-trilha-de-auditoria.sql  # fotografia do envio, linha original, hora do resultado (banco existente)
 ├── migration-06-trilha-imutavel.sql      # interacoes somente inserção, lote/linha confirmados não se apagam
-└── migration-07-titulo-nao-pago-unico.sql # índice único de título não pago (rodar DEPOIS de publicar o código)
+├── migration-07-titulo-nao-pago-unico.sql # índice único de título não pago (rodar DEPOIS de publicar o código)
+└── migration-08-numero-da-nota.sql       # número da nota na identidade do título (rodar ANTES de publicar o código)
 ```
 
 Não existe camada de repositório/DAO: quem precisa de dado monta a query com `lib/supabase.ts`
@@ -383,6 +384,8 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   Até 2027-01-01 os raios iam de 2 a 8px; o usuário achou a interface simples demais para vender e
   aprovou a direção atual (PLANEJAMENTO.md §14). A sombra continuou fora: numa tela cheia de
   painéis ela vira ruído.
+  **Exceção única: o cartão do login** (`rounded-cartao` + `shadow-cartao`, pedido em 2026-12-15),
+  que está sozinho na tela, sem dado ao lado. Não reaproveite esses dois tokens dentro do painel.
 - **A casca é verde-escura** (`casca`): barra lateral a partir de `lg`, barra no topo abaixo disso. A
   faixa do dia (`faixa`) é o único bloco escuro dentro da página. Bloco escuro leva `data-escuro`,
   que clareia o contorno de foco. Os tons `faixa-*` são a mesma escala de urgência, clareada para
@@ -393,8 +396,6 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   variação contra ontem e rosca; nada disso tem dado por trás. Barra sempre com o valor ao lado. As
   partes de um painel somam o total que ele divide, com teste (`carteira.ts`, `resumo-do-dia.ts`,
   `recuperadoPorDia`).
-  **Exceção única: o cartão do login** (`rounded-cartao` + `shadow-cartao`, pedido em 2026-12-15),
-  que está sozinho na tela, sem dado ao lado. Não reaproveite esses dois tokens dentro do painel.
 - **Tamanho de texto vem da escala, nunca de `text-[Npx]`.** Os degraus são nomeados por papel —
   `text-micro`, `text-legenda`, `text-corpo`, `text-base`, `text-destaque`, `text-titulo`,
   `text-pagina` (o `h1`), `text-cifra`, `text-manchete` e `text-manchete-larga` (o valor da faixa do dia)
@@ -553,7 +554,7 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   Todo título importado nasce com `importacao_id` e `importacao_linha`. Lote que parou no meio fica
   `interrompida` e pode ser confirmado de novo (a gravação é idempotente). As linhas do lote
   **ficam** depois de confirmar e depois de desfazer (desde 2026-12-15, migration-05): são a prova
-  do que o arquivo dizia, com as quatro células mapeadas como vieram em `original`. Prévia não confirmada some na próxima análise depois de 24h
+  do que o arquivo dizia, com as células mapeadas como vieram em `original`. Prévia não confirmada some na próxima análise depois de 24h
   (`lib/lote-importacao.ts`), **só** em `previa` — apagar um lote `interrompida` zeraria a origem
   dos títulos que ele já gravou. As duas pontas compartilham **duas** funções
   de `lib/csv-import.ts`, e é isso que garante que a prévia nunca prometa o que a gravação recusa:
@@ -567,6 +568,19 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   não é do lote é ignorado. Antes disso a checagem só olhava `aberto`, e uma promessa reimportada
   voltava como segunda cobrança aberta. **Não coberto**: título pago no ERP que some do arquivo novo
   continua em aberto aqui.
+- **O número da nota separa cobranças iguais** (desde 2027-01-01, migration-08, `titulos.numero_nota`).
+  Coluna opcional: achada pelo nome (`acharColunaDaNota`) ou escolhida na tela; "documento" sozinho,
+  "nosso número", "pedido" e "contrato" não são adivinhados. `normalizarNota` escreve o número de um
+  jeito só e é ela que a comparação usa: **mudar a normalização muda a identidade dos títulos
+  gravados** e faria a próxima importação cobrar de novo. A nota só separa quando os dois lados a têm:
+  - título não pago **sem** nota responde por UMA linha do arquivo e recebe o número dela
+    (`aCompletar`, gravado por `completar_notas`), sem mudar de status; a segunda nota igual entra;
+  - título **pago** sem nota faz a prévia perguntar por todas as notas iguais;
+  - linha sem nota igual a qualquer título não pago continua duplicata;
+  - linha com nota igual a um título gravado com **outra** nota, que não está no arquivo, entra com
+    aviso (`comOutraNota`): pode ser a mesma dívida se a coluna escolhida mudou.
+  **Limites**: linha com nota e linha sem nota gravadas por duas importações simultâneas não são
+  barradas pelo índice; desfazer uma importação não tira o número que ela anotou.
 - **Desfazer importação nunca apaga título pago nem título com interação** (desde 2026-12-09,
   migration-04, PLANEJAMENTO.md §9/#7). Sai só o que está `aberto` e sem nenhuma linha em
   `interacoes` — exatamente como a importação deixou; cliente sai só se ficar sem título. Quem
@@ -638,7 +652,7 @@ Cada um está garantido por mecanismo, não por disciplina de quem escreve o có
 | Nenhum estado inventado quando o banco não responde | `ler`/`lerPaginado` lançam; rotas devolvem 503; nunca `?? 0` |
 | No navegador, resposta que não veio da rota — login, HTML, rede fora — nunca vira sucesso nem botão travado | `lib/resposta-http.ts::lerResposta` checa o desvio para `/login` antes do status; `chamarApi` nunca rejeita |
 | Leitura de lista é completa ou é erro — nunca truncada em silêncio | `lerPaginado` por cursor, `T extends { id: string }` |
-| No máximo um título **não pago** por (cliente, valor, vencimento) | `idx_titulos_nao_pago_unico` no Postgres (migration-07; até ela rodar, o banco garante só para `aberto`) |
+| No máximo um título **não pago** por (cliente, valor, vencimento, número da nota) | `idx_titulos_cobranca_unica` no Postgres (migration-08; nota vazia conta como um valor) |
 | Título já pago não volta à fila por reimportação sem escolha da pessoa | `planejarImportacao` separa `jaPagas`; só entra linha em `linhasAutorizadas` |
 | Título que a planilha diz pago ou cancelado não entra na fila; situação que o Atlas não entende não é adivinhada | `situacaoDaLinha` em `interpretar`, antes de montar o lote; o desconhecido vira pergunta |
 | Reimportar o mesmo arquivo não duplica cobrança | Índice único + tratamento de 23505 como duplicata |
@@ -706,9 +720,9 @@ vazio enquanto havia dados, e a importação culpava linhas do CSV por uma queda
 
 ## Duplicidade de título é garantida pelo BANCO, não pela aplicação
 
-`idx_titulos_nao_pago_unico` (migration 07, **ainda não aplicada no banco do usuário**; até lá vale
-`idx_titulos_aberto_unico`, da migration 02, que só cobre `aberto`) é a fonte de verdade: no máximo
-um título não pago por (cliente, valor, vencimento). A checagem em memória
+`idx_titulos_cobranca_unica` (migration 08, **ainda não aplicada no banco do usuário**; até lá vale
+`idx_titulos_nao_pago_unico`, da 07, sem o número da nota) é a fonte de verdade: no máximo um título
+não pago por (cliente, valor, vencimento, número da nota). A checagem em memória
 (`planejarImportacao`) continua existindo para **relatar** duplicatas e evitar ida desnecessária ao
 banco — mas ela não é garantia, porque verificar-e-depois-escrever não é atômico fora do banco.
 
@@ -802,6 +816,13 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
      contrário da 05 e da 06): a versão antiga só conhece `aberto` e, com este índice, relataria um
      lote inteiro como não gravado. A versão nova funciona sem ela, só não tem a garantia sob
      importações simultâneas. Se duas cópias tiverem histórico, ela falha inteira e nada muda.
+     Rodada no banco do usuário em 2026-12-31, segundo o próprio.
+  8. `supabase/migration-08-numero-da-nota.sql` — `numero_nota` em `titulos` e `importacao_linhas`,
+     índice `idx_titulos_cobranca_unica` no lugar do da 07 e a função `completar_notas` (só
+     `service_role`). Não apaga nada e recusa rodar sem a 07. **Rodar ANTES de usar a versão que a
+     acompanha** (a versão anterior convive com ela): sem ela, analisar arquivo responde com a
+     instrução de rodá-la (`faltaMigrationDaNota`). **Depois dela, a 02 e a 07 se recusam a rodar**:
+     não conhecem a nota e apagariam cobranças legítimas.
 - RLS está habilitado em **todas** as tabelas **sem nenhuma política** (tabela nova nasce com
   `enable row level security` no mesmo arquivo que a cria — `importacao_linhas` tem nome e
   telefone) — isso bloqueia totalmente a chave

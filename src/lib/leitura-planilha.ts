@@ -30,7 +30,16 @@ import {
   type PerfilDeValor,
   type ProvaDaColuna,
 } from './csv-import';
-import { CAMPOS, mapeamentoCompleto, type Campo, type Mapeamento, type OrigemDoMapeamento } from './mapeamento';
+import {
+  acharColunaDaNota,
+  CAMPO_NOTA,
+  CAMPOS,
+  mapeamentoCompleto,
+  type Campo,
+  type Mapeamento,
+  type OrigemDoMapeamento,
+  type SugestaoDeMapeamento,
+} from './mapeamento';
 import {
   acharColunasDeSituacao,
   situacaoDaLinha,
@@ -74,7 +83,7 @@ export interface PerguntaDeSituacao {
 export type Interpretacao =
   | {
       tipo: 'colunas';
-      sugestao: Partial<Record<Campo, string | null>>;
+      sugestao: SugestaoDeMapeamento;
       faltando: Campo[];
       /** Campos com mais de uma coluna possível, e quais. */
       disputas: Partial<Record<Campo, string[]>>;
@@ -97,8 +106,11 @@ export type Interpretacao =
       perfilValor: PerfilDeValor;
       perfilData: PerfilDeData;
       provas: { valor: { linha: number; celula: string } | null; data: { linha: number; celula: string } | null };
-      originais: Map<number, Record<Campo, string>>;
+      originais: Map<number, CelulasOriginais>;
     };
+
+/** As células mapeadas como vieram no arquivo. */
+export type CelulasOriginais = Record<Campo, string> & { [CAMPO_NOTA]?: string };
 
 /** Além disto, a coluna é texto livre: perguntar tudo seria pior que recusar. */
 const MAX_SITUACOES_PERGUNTADAS = 30;
@@ -213,8 +225,23 @@ export function interpretar(
     if (completo) {
       mapeamento = completo;
       origem = 'automatico';
-    } else return { tipo: 'colunas', sugestao, faltando: CAMPOS.filter((c) => !sugestao[c]), disputas };
+    } else {
+      const usadas = [...CAMPOS.map((c) => sugestao[c]), ...Object.values(disputas).flat()].filter((h) => h !== null);
+      return {
+        tipo: 'colunas',
+        sugestao: { ...sugestao, [CAMPO_NOTA]: acharColunaDaNota(arquivo.headers, arquivo.linhas, usadas) },
+        faltando: CAMPOS.filter((c) => !sugestao[c]),
+        disputas,
+      };
+    }
   }
+  // Mapeamento automático, ou lembrado de antes de o Atlas guardar a nota: sem
+  // isto, o formato que a pessoa já usa nunca passaria a trazer o número.
+  if (mapeamento[CAMPO_NOTA] === undefined) {
+    const usadas = CAMPOS.map((c) => mapeamento[c]);
+    mapeamento = { ...mapeamento, [CAMPO_NOTA]: acharColunaDaNota(arquivo.headers, arquivo.linhas, usadas) };
+  }
+  const colunaDaNota = mapeamento[CAMPO_NOTA] ?? null;
 
   const cel = (l: LinhaDoArquivo, c: Campo) => (l.celulas[mapeamento[c]] ?? '').trim();
 
@@ -235,7 +262,7 @@ export function interpretar(
   const ignoradas: LinhaIgnorada[] = [];
   const fora = new Map<string, { motivo: string; quantidade: number; valor: number }>();
   const perguntas = new Map<string, PerguntaDeSituacao & { linhas: LinhaIgnorada[] }>();
-  const originais = new Map<number, Record<Campo, string>>();
+  const originais = new Map<number, CelulasOriginais>();
   let dataAmbigua: string | null = null;
 
   for (const l of arquivo.linhas) {
@@ -309,6 +336,7 @@ export function interpretar(
       telefone: telefone.telefone,
       valor,
       dataVencimento,
+      numeroNota: colunaDaNota ? l.celulas[colunaDaNota] : undefined,
     });
     if (!validada.ok) {
       ignorar(validada.motivo);
@@ -331,7 +359,10 @@ export function interpretar(
     if (!perfilData.provada && !perfilData.informada) dataAmbigua ??= dependeDaOrdem(dataBruta) ? dataBruta : null;
 
     linhas.push(validada.linha);
-    originais.set(l.linha, Object.fromEntries(CAMPOS.map((c) => [c, l.celulas[mapeamento[c]] ?? ''])) as Record<Campo, string>);
+    originais.set(l.linha, {
+      ...(Object.fromEntries(CAMPOS.map((c) => [c, l.celulas[mapeamento[c]] ?? ''])) as Record<Campo, string>),
+      ...(colunaDaNota ? { [CAMPO_NOTA]: l.celulas[colunaDaNota] ?? '' } : {}),
+    });
   }
 
   const porFrequencia = [...perguntas.values()].sort((a, b) => b.quantidade - a.quantidade);

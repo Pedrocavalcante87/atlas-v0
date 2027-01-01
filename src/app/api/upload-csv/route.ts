@@ -5,6 +5,7 @@ import {
   descreverLeitura,
   planejarImportacao,
   emLotes,
+  type LinhaImportacao,
   type TituloExistente,
 } from '@/lib/csv-import';
 import { gravar, ler, lerPaginado, SupabaseIndisponivelError } from '@/lib/supabase-io';
@@ -13,15 +14,16 @@ import {
   validarMapeamento,
   amostrasPorColuna,
   fusoesPorTelefone,
-  type Campo,
   type Mapeamento,
 } from '@/lib/mapeamento';
 import { abrirCsv, decodificar, rotuloDoSeparador } from '@/lib/arquivo-csv';
-import { interpretar, lerRespostas, VERSAO_DA_LEITURA, type Respostas } from '@/lib/leitura-planilha';
+import { interpretar, lerRespostas, VERSAO_DA_LEITURA, type CelulasOriginais, type Respostas } from '@/lib/leitura-planilha';
 import {
   limiteDaPrevia,
   faltaMigrationDoLote,
   MENSAGEM_FALTA_MIGRATION,
+  faltaMigrationDaNota,
+  MENSAGEM_FALTA_MIGRATION_DA_NOTA,
 } from '@/lib/lote-importacao';
 import { faltaMigrationDaTrilha, MENSAGEM_FALTA_MIGRATION_DA_TRILHA } from '@/lib/fotografia';
 
@@ -67,10 +69,10 @@ const MAIORES_VALORES = 5;
 async function gravarLote(
   arquivoNome: string,
   totalLinhas: number,
-  linhas: { linha: number; nome: string; telefone: string; valor: number; dataVencimento: string }[],
+  linhas: LinhaImportacao[],
   leitura: unknown,
   /** As células mapeadas como vieram no arquivo, por linha (migration-05). */
-  originais: Map<number, Record<Campo, string>>,
+  originais: Map<number, CelulasOriginais>,
 ): Promise<{ ok: true; id: string } | { ok: false; status: number; mensagem: string }> {
   const falhou = (r: { indisponivel: boolean; codigo: string }) =>
     faltaMigrationDoLote(r.codigo)
@@ -136,6 +138,7 @@ async function gravarLote(
               telefone: l.telefone,
               valor: l.valor,
               data_vencimento: l.dataVencimento,
+              numero_nota: l.numeroNota ?? null,
               original: originais.get(l.linha) ?? null,
             })),
           )
@@ -151,6 +154,9 @@ async function gravarLote(
         (sinal) => supabase.from('importacoes').delete().eq('id', id).abortSignal(sinal),
         'descarte de lote incompleto',
       );
+      if (faltaMigrationDaNota(r.detalhe)) {
+        return { ok: false, status: 500, mensagem: MENSAGEM_FALTA_MIGRATION_DA_NOTA };
+      }
       // Coluna `original` ausente: falta a migration-05, não a 03.
       if (faltaMigrationDaTrilha(r.codigo)) {
         return { ok: false, status: 500, mensagem: MENSAGEM_FALTA_MIGRATION_DA_TRILHA };
@@ -324,13 +330,16 @@ export async function POST(request: NextRequest) {
       const encontrados = await lerPaginado<TituloExistente & { id: string }>((s, apos, limite) => {
         const base = supabase
           .from('titulos')
-          .select('id, cliente_id, valor, data_vencimento, status', { count: 'exact' })
+          .select('id, cliente_id, valor, data_vencimento, status, numero_nota', { count: 'exact' })
           .in('cliente_id', lote);
         return (apos ? base.gt('id', apos) : base).order('id').limit(limite).abortSignal(s);
       }, 'títulos já existentes');
       titulosExistentes.push(...encontrados);
     }
   } catch (e) {
+    if (e instanceof SupabaseIndisponivelError && faltaMigrationDaNota(e.detalhe)) {
+      return NextResponse.json({ error: MENSAGEM_FALTA_MIGRATION_DA_NOTA }, { status: 500 });
+    }
     if (e instanceof SupabaseIndisponivelError) {
       return NextResponse.json(
         {
@@ -365,8 +374,10 @@ export async function POST(request: NextRequest) {
   const linhasParaImportar = linhasValidas.filter((l) => linhasDoPlano.has(l.linha));
   // As iguais a um título pago também vão para o lote, senão a pessoa não teria
   // como autorizá-las na confirmação. Ficam fora de todo total da prévia.
-  const linhasDasPagas = new Set(plano.jaPagas.map((l) => l.linha));
-  const linhasDoLote = linhasValidas.filter((l) => linhasDoPlano.has(l.linha) || linhasDasPagas.has(l.linha));
+  // As que só completam o número da nota também: sem elas, a confirmação veria a
+  // segunda nota sozinha e a tomaria pelo título antigo, sem gravá-la.
+  const outrasDoLote = new Set([...plano.jaPagas, ...plano.aCompletar].map((l) => l.linha));
+  const linhasDoLote = linhasValidas.filter((l) => linhasDoPlano.has(l.linha) || outrasDoLote.has(l.linha));
 
   // ---- Breakdown financeiro pra exibir na prévia ----
   // Mesmo corte de urgência usado na lista do dia (lib/prioridade.ts) — antes
@@ -395,8 +406,9 @@ export async function POST(request: NextRequest) {
 
   const colunasDetectadas: Record<string, string> = {};
   for (const [canonical, original] of Object.entries(mapping)) {
+    if (!original) continue;
     colunasDetectadas[canonical] =
-      original === canonical ? original! : `"${original}" → ${canonical}`;
+      original === canonical ? original : `"${original}" → ${canonical}`;
   }
 
   // PLANEJAMENTO.md §12.4: o telefone continua sendo a chave do cliente, mas
@@ -435,6 +447,8 @@ export async function POST(request: NextRequest) {
     count: linhasParaImportar.length,
     duplicatas,
     jaPagas: plano.jaPagas,
+    notasACompletar: plano.aCompletar.length,
+    comOutraNota: plano.comOutraNota,
     errors: importErrors,
     linhasIgnoradas,
     fora: lida.fora,

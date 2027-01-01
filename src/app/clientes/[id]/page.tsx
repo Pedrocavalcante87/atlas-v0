@@ -261,6 +261,12 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
                       <p className="text-destaque font-semibold text-texto numero">{formatarMoeda(titulo.valor)}</p>
                       <p className="text-legenda text-texto-suave mt-0.5">
                         Vencimento <span className="numero">{formatarData(titulo.data_vencimento)}</span>
+                        {titulo.numero_nota && (
+                          <>
+                            {' · nota '}
+                            <span className="numero break-all">{titulo.numero_nota}</span>
+                          </>
+                        )}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">

@@ -73,6 +73,7 @@ export function ensaiar(
     silenciado_ate: null,
     resolvido_em: null,
     criado_em: '',
+    numero_nota: l.numeroNota ?? null,
     clientes: clientes.get(l.telefone)!,
   }));
   const naFila = priorizarTitulos(titulos);
@@ -149,7 +150,7 @@ export function resumoDoEnsaio(
     l.push(
       `Clientes na lista de hoje: ${r.fila.length}`,
       `Telefones com nomes diferentes: ${r.fusoes.length}`,
-      `Colunas usadas: ${Object.values(r.mapeamento).join(', ')}`,
+      `Colunas usadas: ${Object.values(r.mapeamento).filter(Boolean).join(', ')}`,
     );
   }
   if (parecer.acertou) l.push(`Leu certo? ${parecer.acertou === 'sim' ? 'Sim' : 'Não'}`);

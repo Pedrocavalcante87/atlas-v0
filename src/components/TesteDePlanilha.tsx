@@ -270,6 +270,12 @@ function Resultado({
             <dd>
               coluna “{r.mapeamento.data_vencimento}”, {r.leitura.data}
             </dd>
+            {r.mapeamento.numero_nota && (
+              <>
+                <dt className="text-texto-suave">Nota</dt>
+                <dd>coluna “{r.mapeamento.numero_nota}”</dd>
+              </>
+            )}
           </dl>
           <Lista
             itens={r.lidos}

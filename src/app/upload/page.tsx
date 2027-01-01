@@ -56,6 +56,7 @@ interface LinhaValida {
   telefone: string;
   valor: number;
   dataVencimento: string;
+  numeroNota?: string;
 }
 
 interface PreviewResult {
@@ -65,6 +66,10 @@ interface PreviewResult {
   duplicatas: number;
   /** Iguais a um título já pago: só entram se a pessoa marcar que são cobrança nova. */
   jaPagas: LinhaValida[];
+  /** Títulos já gravados sem número de nota que passam a ter o da planilha. */
+  notasACompletar: number;
+  /** Entram, mas há um título igual gravado com outra nota que não está no arquivo. */
+  comOutraNota: LinhaValida[];
   errors: string[];
   linhasIgnoradas: LinhaIgnorada[];
   /** Pagos, cancelados etc., pelo que a planilha dizia. */
@@ -118,6 +123,7 @@ interface ConfirmResult {
   count: number;
   duplicatas: number;
   jaPagas: number;
+  notasCompletadas: number;
   naoGravadas: number;
   errors: string[];
   message: string;
@@ -202,6 +208,7 @@ const COLUNAS_ESPERADAS = [
   { col: 'telefone', desc: 'Com ou sem máscara, com ou sem DDI' },
   { col: 'valor', desc: '1500,00 · R$ 1.500,00 · 1500.00' },
   { col: 'data_vencimento', desc: 'DD/MM/AAAA ou AAAA-MM-DD' },
+  { col: 'numero_nota', desc: 'Opcional. Separa duas notas de valor e vencimento iguais' },
 ];
 
 export default function UploadPage() {
@@ -526,6 +533,7 @@ function Previa({
   const valorIgnorado = result.linhasIgnoradas.reduce((s, l) => s + (l.valor ?? 0), 0);
   const temProblemas = totalIgnoradas > 0 || result.duplicatas > 0;
   const amostra = result.amostra.slice(0, LINHAS_NA_AMOSTRA);
+  const temNota = !!result.mapeamento.numero_nota;
   const ignoradasVisiveis = todasIgnoradas
     ? result.linhasIgnoradas
     : result.linhasIgnoradas.slice(0, IGNORADAS_VISIVEIS);
@@ -573,6 +581,8 @@ function Previa({
           </ul>
         </Painel>
       )}
+
+      {result.comOutraNota.length > 0 && <AvisoDeOutraNota linhas={result.comOutraNota} />}
 
       {result.fusoes.length > 0 && <AvisoDeFusao fusoes={result.fusoes} />}
 
@@ -662,13 +672,13 @@ function Previa({
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="border-b border-borda bg-cabecalho">
-                    {['Linha', 'Cliente', 'Telefone', 'Valor', 'Vencimento'].map((c) => (
+                    {['Linha', 'Cliente', 'Telefone', ...(temNota ? ['Nota'] : []), 'Valor', 'Vencimento'].map((c) => (
                       <th
                         key={c}
                         scope="col"
                         className={`px-3 py-2 text-legenda font-medium text-texto-suave uppercase tracking-[0.04em] whitespace-nowrap ${
                           c === 'Valor' ? 'text-right' : 'text-left'
-                        } ${c === 'Linha' || c === 'Telefone' ? 'hidden sm:table-cell' : ''}`}
+                        } ${c === 'Linha' || c === 'Telefone' || c === 'Nota' ? 'hidden sm:table-cell' : ''}`}
                       >
                         {c}
                       </th>
@@ -683,6 +693,11 @@ function Previa({
                       <td className="px-3 py-2 text-corpo text-texto-suave numero whitespace-nowrap hidden sm:table-cell">
                         {formatarTelefone(l.telefone)}
                       </td>
+                      {temNota && (
+                        <td className="px-3 py-2 text-corpo text-texto-suave numero whitespace-nowrap hidden sm:table-cell">
+                          {l.numeroNota ?? '—'}
+                        </td>
+                      )}
                       <td className="px-3 py-2 text-corpo text-texto numero text-right whitespace-nowrap">
                         {moeda(l.valor)}
                       </td>
@@ -730,6 +745,8 @@ function Previa({
               <p className="text-corpo text-texto">
                 {plural(result.duplicatas, 'título já existe', 'títulos já existem')} no sistema ou em outra linha
                 do arquivo, com o mesmo cliente, valor e vencimento. Quem está em promessa ou sem resposta continua como está.
+                {result.notasACompletar > 0 &&
+                  ` ${plural(result.notasACompletar, 'deles passa', 'deles passam')} a ter o número da nota desta planilha.`}
               </p>
             </div>
           )}
@@ -763,14 +780,18 @@ function Previa({
         <Botao variante="secundario" tamanho="lg" disabled={confirmando} onClick={onCancelar}>
           Cancelar e trocar arquivo
         </Botao>
-        {totalAGravar > 0 && (
+        {(totalAGravar > 0 || result.notasACompletar > 0) && (
           <Botao
             variante="primario"
             tamanho="lg"
             carregando={confirmando}
             onClick={() => onConfirmar([...autorizadas])}
           >
-            {confirmando ? 'Importando…' : `Confirmar importação de ${plural(totalAGravar, 'título', 'títulos')}`}
+            {confirmando
+              ? 'Importando…'
+              : totalAGravar > 0
+              ? `Confirmar importação de ${plural(totalAGravar, 'título', 'títulos')}`
+              : `Guardar o número da nota em ${plural(result.notasACompletar, 'título', 'títulos')}`}
           </Botao>
         )}
       </div>
@@ -840,6 +861,12 @@ function PainelJaPagas({
                 <span className="block text-legenda text-texto-suave">
                   Linha <span className="numero">{l.linha}</span> · vence em{' '}
                   <span className="numero">{formatarData(l.dataVencimento)}</span>
+                  {l.numeroNota && (
+                    <>
+                      {' '}
+                      · nota <span className="numero">{l.numeroNota}</span>
+                    </>
+                  )}
                 </span>
               </span>
               <span className="text-right shrink-0">
@@ -860,6 +887,36 @@ function PainelJaPagas({
         </div>
       )}
     </Painel>
+  );
+}
+
+// Mesmo cliente, valor e vencimento de um título gravado com outra nota que não
+// veio neste arquivo. Quase sempre é venda nova. Mas se a coluna escolhida como
+// nota mudou de um arquivo para o outro, é a mesma dívida com outro número, e a
+// pessoa cobraria duas vezes. Ela é a única que sabe, então vê quais são.
+const OUTRA_NOTA_VISIVEIS = 5;
+
+function AvisoDeOutraNota({ linhas }: { linhas: LinhaValida[] }) {
+  const resto = linhas.length - OUTRA_NOTA_VISIVEIS;
+  return (
+    <Aviso
+      tom="atencao"
+      titulo={`${plural(linhas.length, 'título pode ser repetido', 'títulos podem ser repetidos')} com outro número de nota`}
+    >
+      <p>
+        O Atlas já tem um título do mesmo cliente, com o mesmo valor e vencimento, e outra nota. Se forem vendas
+        diferentes, está certo. Se a nota for a mesma com outro número, confira a coluna escolhida antes de confirmar.
+      </p>
+      <ul className="mt-2 space-y-1">
+        {linhas.slice(0, OUTRA_NOTA_VISIVEIS).map((l) => (
+          <li key={l.linha} className="break-words">
+            Linha <span className="numero">{l.linha}</span>, {l.nome}, <span className="numero">{moeda(l.valor)}</span>,
+            nota <span className="numero">{l.numeroNota}</span>
+          </li>
+        ))}
+        {resto > 0 && <li>e mais {resto}.</li>}
+      </ul>
+    </Aviso>
   );
 }
 
@@ -943,6 +1000,13 @@ function RelatorioFinal({ result, onNovo }: { result: ConfirmResult; onNovo: () 
         <p className="text-corpo text-texto-suave">
           {plural(result.jaPagas, 'título ficou de fora', 'títulos ficaram de fora')} por já estar como pago no
           Atlas.
+        </p>
+      )}
+
+      {result.notasCompletadas > 0 && (
+        <p className="text-corpo text-texto-suave">
+          {plural(result.notasCompletadas, 'título que já existia ganhou', 'títulos que já existiam ganharam')} o número
+          da nota.
         </p>
       )}
 

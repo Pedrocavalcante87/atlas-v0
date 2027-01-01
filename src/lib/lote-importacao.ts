@@ -105,6 +105,7 @@ export interface LinhaEncenada {
   telefone: string;
   valor: number | string;
   data_vencimento: string;
+  numero_nota?: string | null;
 }
 
 /**
@@ -124,6 +125,7 @@ export function paraLinhaRecebida(l: LinhaEncenada) {
     telefone: l.telefone,
     valor: typeof l.valor === 'number' ? l.valor : Number(l.valor),
     dataVencimento: l.data_vencimento,
+    numeroNota: l.numero_nota ?? undefined,
   };
 }
 
@@ -142,3 +144,16 @@ export function faltaMigrationDoLote(codigo: string): boolean {
 export const MENSAGEM_FALTA_MIGRATION =
   'O banco ainda não tem as tabelas de lote de importação. Rode ' +
   'supabase/migration-03-lote-de-importacao.sql no SQL Editor do Supabase e tente de novo.';
+
+/**
+ * Falta a migration-08? O código do erro não basta: coluna inexistente tem o
+ * mesmo `42703`/`PGRST204` das migrations 03 e 05, e mandaria a pessoa rodar o
+ * arquivo errado. O nome da coluna (ou da função) está no texto do erro.
+ */
+export function faltaMigrationDaNota(detalhe: string): boolean {
+  return /numero_nota|completar_notas/.test(detalhe) && /does not exist|could not find/i.test(detalhe);
+}
+
+export const MENSAGEM_FALTA_MIGRATION_DA_NOTA =
+  'O banco ainda não guarda o número da nota. Rode supabase/migration-08-numero-da-nota.sql ' +
+  'no SQL Editor do Supabase e tente de novo. Nada foi gravado na fila.';

@@ -99,14 +99,15 @@ httpOnly.
 
 **Modelo de dados**: três tabelas — `clientes` (`telefone` unique), `titulos`, `interacoes`
 (`supabase/schema.sql`). Uma regra de negócio vive como índice parcial:
-`idx_titulos_nao_pago_unico` sobre `(cliente_id, valor, data_vencimento) where status <> 'pago'`.
+`idx_titulos_cobranca_unica` sobre `(cliente_id, valor, data_vencimento, coalesce(numero_nota, ''))
+where status <> 'pago'`.
 
 **Domínio**: `src/lib/prioridade.ts` é fonte única de urgência, score, agrupamento e ciclo de vida.
 Só `pago` é terminal; `promessa` e `sem_resposta` são pausas avaliadas na leitura
 (`estaNaFilaHoje`), sem cron nem worker.
 
 **Ingestão**: `src/lib/csv-import.ts` — quatro campos canônicos fixos (`nome`, `telefone`, `valor`,
-`data_vencimento`), reconhecidos por lista de aliases; normalização de valor/data/telefone;
+`data_vencimento`) e o número da nota, opcional, reconhecidos por lista de aliases; normalização de valor/data/telefone;
 `validarLinhaRecebida` como portão único; `planejarImportacao` decidindo duplicata em memória.
 Puro, sem I/O, coberto por teste.
 
@@ -148,7 +149,7 @@ qualquer arquitetura futura:
 | Falha de infraestrutura nunca é apresentada como erro do dado do usuário    | `ehFalhaDeInfraestrutura` + `resultado: 'indisponivel'`      |
 | Número de dinheiro nunca é inventado (`null` → "—", jamais zero)            | `totalRecuperado` devolve `null`; a UI mostra traço          |
 | Leitura de lista é completa ou é erro — nunca truncada em silêncio          | `lerPaginado` por cursor, `T extends { id: string }`         |
-| No máximo um título não pago por (cliente, valor, vencimento)               | `idx_titulos_nao_pago_unico` no Postgres                     |
+| No máximo um título não pago por (cliente, valor, vencimento, nota)         | `idx_titulos_cobranca_unica` no Postgres                     |
 | Reimportar o mesmo arquivo não duplica cobrança                             | Índice único + tratamento de 23505 como duplicata            |
 | Prévia nunca aprova linha que a gravação vá recusar                         | `validarLinhaRecebida` chamada nas duas pontas               |
 | Nenhuma requisição fica pendurada indefinidamente                           | Prazos de 8s/15s em `supabase-io.ts`                         |
@@ -839,14 +840,18 @@ e aprovado no mesmo dia ("faça o que você recomenda").
 - **[DECISÃO]** Sem integração com ERP ou CRM antes do piloto: corrigir a reimportação, pilotar com
   arquivo e, com evidência do piloto, um conector só de leitura para o ERP daquela empresa.
 - **[FATO]** Reimportar repetia a cobrança de título em promessa, sem resposta ou pago (reproduzido
-  em 2026-12-31). **Corrigido** por `planejarImportacao` e pela migration-07, que ainda não rodou no
-  banco do usuário.
+  em 2026-12-31). **Corrigido** por `planejarImportacao` e pela migration-07, que o usuário
+  informou ter rodado em 2026-12-31.
 - **[ABERTO]** Título pago no ERP que some do arquivo novo continua em aberto no Atlas, sem aviso;
   próximo passo da reimportação. Pagamento parcial (o valor muda) entra como título novo.
-- **[ABERTO]** Dois títulos do mesmo cliente, com mesmo valor e vencimento e notas fiscais diferentes,
-  são tratados como um só: a segunda linha é descartada como duplicata (já era assim antes da
-  migration-07). Medido numa planilha fictícia de distribuidora: 10 títulos, R$ 10.203,80. Resolver
-  exige guardar o número do documento em `titulos` e incluí-lo no índice único.
+- **[DECISÃO]** O Atlas guarda o número da nota (aprovado pelo usuário em 2027-01-01). Dois títulos
+  do mesmo cliente, com mesmo valor e vencimento e notas diferentes, eram um só: a segunda linha era
+  descartada. **Feito** (migration-08). Medido numa planilha fictícia de distribuidora, com banco
+  local: 10 títulos a mais, R$ 10.203,80; reimportada por cima de títulos gravados sem nota, os 491
+  antigos ganharam o número e só os 10 entraram.
+- **[HIPÓTESE]** O número da nota é estável entre duas exportações do mesmo sistema. Se não for, a
+  mesma dívida entraria duas vezes, com aviso na prévia. Como testar: duas exportações reais de datas
+  diferentes do mesmo ERP.
 - **[ABERTO]** Onde publicar a instância; qual empresa; região do banco (LGPD, transferência
   internacional); as três faixas de "recuperado" propostas para a §12.8.
 

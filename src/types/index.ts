@@ -29,6 +29,9 @@ export interface Titulo {
   importacao_id?: string | null;
   /** Linha do arquivo (1 = cabeçalho) de onde o título veio. */
   importacao_linha?: number | null;
+  /** Número da nota como `normalizarNota` o escreve (migration-08). Nulo quando
+   *  a planilha não trazia. */
+  numero_nota?: string | null;
   clientes?: Cliente;
 }
 

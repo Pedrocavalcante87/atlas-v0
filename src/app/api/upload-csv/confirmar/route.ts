@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { gravar, ler, lerPaginado } from '@/lib/supabase-io';
+import { gravar, ler, lerPaginado, SupabaseIndisponivelError } from '@/lib/supabase-io';
 import {
   validarLinhaRecebida,
   clientesParaUpsert,
   planejarImportacao,
   emLotes,
   type LinhaImportacao,
+  type NotaACompletar,
+  type PlanoDeImportacao,
   type TituloExistente,
   type TituloParaInserir,
 } from '@/lib/csv-import';
-import { gravarLoteDeTitulos, type Portas } from '@/lib/importacao';
+import { gravarLoteDeTitulos, planejarComNotas, type Portas } from '@/lib/importacao';
 import {
   idDoLote,
   linhasAutorizadas,
@@ -18,6 +20,8 @@ import {
   paraLinhaRecebida,
   faltaMigrationDoLote,
   MENSAGEM_FALTA_MIGRATION,
+  faltaMigrationDaNota,
+  MENSAGEM_FALTA_MIGRATION_DA_NOTA,
   STATUS_CONFIRMAVEIS,
   type LinhaEncenada,
   type StatusDoLote,
@@ -67,6 +71,8 @@ interface Relatorio {
   duplicatas: number;
   /** Iguais a um título já pago e não autorizadas: ficaram de fora de propósito. */
   jaPagas: number;
+  /** Títulos que já existiam sem o número da nota e agora o têm. */
+  notasCompletadas: number;
   naoGravadas: number;
   errors: string[];
   message: string;
@@ -85,6 +91,7 @@ function montarMensagem(r: Omit<Relatorio, 'message'>): string {
     `${r.count} título(s) importado(s)` +
     (r.duplicatas > 0 ? ` · ${r.duplicatas} duplicata(s) ignorada(s)` : '') +
     (r.jaPagas > 0 ? ` · ${r.jaPagas} já paga(s), não importada(s)` : '') +
+    (r.notasCompletadas > 0 ? ` · número da nota anotado em ${r.notasCompletadas} título(s)` : '') +
     // Um erro de banco interrompe a importação, então pode haver linhas que
     // nem chegaram a ser tentadas. Omitir esse número deixaria "3 importados ·
     // 1 erro" parecer um desfecho pequeno quando 400 linhas ficaram de fora.
@@ -133,6 +140,7 @@ async function inserirLote(importacaoId: string, lote: TituloParaInserir[]) {
             status: 'aberto',
             importacao_id: importacaoId,
             importacao_linha: t.linha,
+            numero_nota: t.numero_nota ?? null,
           })),
         )
         .select('id')
@@ -148,13 +156,24 @@ async function titulosDe(clienteIds: string[]): Promise<TituloExistente[]> {
     const pagina = await lerPaginado<TituloExistente & { id: string }>((sinal, apos, limite) => {
       const base = supabase
         .from('titulos')
-        .select('id, cliente_id, valor, data_vencimento, status', { count: 'exact' })
+        .select('id, cliente_id, valor, data_vencimento, status, numero_nota', { count: 'exact' })
         .in('cliente_id', lote);
       return (apos ? base.gt('id', apos) : base).order('id').limit(limite).abortSignal(sinal);
     }, 'consulta de títulos já existentes');
     achados.push(...pagina);
   }
   return achados;
+}
+
+/** Dá o número da nota a títulos que não o tinham, tudo ou nada (migration-08). */
+async function completarNotas(notas: NotaACompletar[]) {
+  return gravar<number>(
+    (sinal) =>
+      supabase
+        .rpc('completar_notas', { p_notas: notas.map(({ id, numero_nota }) => ({ id, numero_nota })) })
+        .abortSignal(sinal),
+    `número da nota em ${notas.length} título(s)`,
+  );
 }
 
 /**
@@ -279,12 +298,15 @@ export async function POST(request: NextRequest) {
     encenadas = await lerPaginado<LinhaEncenada>((sinal, apos, limite) => {
       const base = supabase
         .from('importacao_linhas')
-        .select('id, linha, nome, telefone, valor, data_vencimento', { count: 'exact' })
+        .select('id, linha, nome, telefone, valor, data_vencimento, numero_nota', { count: 'exact' })
         .eq('importacao_id', importacaoId);
       return (apos ? base.gt('id', apos) : base).order('id').limit(limite).abortSignal(sinal);
     }, 'linhas do lote');
-  } catch {
+  } catch (e) {
     await encerrarLote(importacaoId, 'interrompida');
+    if (e instanceof SupabaseIndisponivelError && faltaMigrationDaNota(e.detalhe)) {
+      return NextResponse.json({ error: MENSAGEM_FALTA_MIGRATION_DA_NOTA }, { status: 500 });
+    }
     return NextResponse.json(
       {
         error:
@@ -351,6 +373,7 @@ export async function POST(request: NextRequest) {
         count: 0,
         duplicatas: 0,
         jaPagas: 0,
+        notasCompletadas: 0,
         naoGravadas: linhas.length,
         errors,
       });
@@ -364,10 +387,25 @@ export async function POST(request: NextRequest) {
   // decidir duplicata com segurança, e inserir "no escuro" criaria títulos
   // repetidos — dado financeiro duplicado. Por isso ela aborta a importação.
   const ids = [...clienteIdPorTelefone.values()];
-  let titulosExistentes: TituloExistente[];
+  let plano: PlanoDeImportacao;
+  let notasCompletadas: number;
 
+  // ---- Passo 3: decidir em memória (inclui duplicata dentro do arquivo) ----
+  // Anota o número da nota nos títulos antigos e decide com o banco de depois disso.
   try {
-    titulosExistentes = await titulosDe(ids);
+    const r = await planejarComNotas({
+      lerExistentes: () => titulosDe(ids),
+      planejar: (existentes) => planejarImportacao(linhas, clienteIdPorTelefone, existentes, autorizadas),
+      completar: completarNotas,
+    });
+    plano = r.plano;
+    notasCompletadas = r.notasCompletadas;
+    if (r.semAnotar > 0) {
+      errors.push(
+        `Não foi possível anotar o número da nota em ${r.semAnotar} título(s) que já existiam. ` +
+          'Eles continuam na fila; importar o mesmo arquivo de novo tenta outra vez.',
+      );
+    }
   } catch {
     errors.push(
       'Não foi possível verificar quais títulos já existem. A importação foi interrompida ' +
@@ -379,13 +417,11 @@ export async function POST(request: NextRequest) {
       count: 0,
       duplicatas: 0,
       jaPagas: 0,
+      notasCompletadas: 0,
       naoGravadas: linhas.length,
       errors,
     });
   }
-
-  // ---- Passo 3: decidir em memória (inclui duplicata dentro do arquivo) ----
-  const plano = planejarImportacao(linhas, clienteIdPorTelefone, titulosExistentes, autorizadas);
 
   for (const l of plano.semCliente) {
     errors.push(`Linha ${l.linha}: cliente não pôde ser identificado após a gravação.`);
@@ -438,6 +474,7 @@ export async function POST(request: NextRequest) {
     count,
     duplicatas,
     jaPagas: plano.jaPagas.length,
+    notasCompletadas,
     naoGravadas,
     errors,
   });
