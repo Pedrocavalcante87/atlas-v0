@@ -18,6 +18,7 @@ const titulo = (n: number, cliente = 'cli-1', valor = 100): TituloParaInserir =>
 });
 
 const comoExistente = (t: TituloParaInserir): TituloExistente => ({
+  id: `t${t.linha}`,
   cliente_id: t.cliente_id,
   valor: t.valor,
   data_vencimento: t.data_vencimento,

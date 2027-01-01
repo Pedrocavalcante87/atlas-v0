@@ -510,7 +510,7 @@ describe('planejarImportacao', () => {
 
   it('REGRESSÃO: título que já existe no banco vira duplicata, não segunda cobrança', () => {
     const existentes: TituloExistente[] = [
-      { cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' },
+      { id: 't', cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' },
     ];
     const plano = planejarImportacao([linha(2, '5511900000001', 100)], mapa, existentes);
     expect(plano.aInserir).toHaveLength(0);
@@ -528,6 +528,7 @@ describe('planejarImportacao', () => {
 
     // O que a primeira importação gravou passa a existir no banco.
     const agoraNoBanco: TituloExistente[] = primeira.aInserir.map((t) => ({
+      id: `t${t.linha}`,
       cliente_id: t.cliente_id,
       valor: t.valor,
       data_vencimento: t.data_vencimento,
@@ -542,7 +543,7 @@ describe('planejarImportacao', () => {
     // O Postgres devolve `numeric` como número JSON: 2850.00 chega como 2850.
     // Sem normalizar os dois lados, a chave divergiria e o título entraria duas vezes.
     const existentes: TituloExistente[] = [
-      { cliente_id: 'cli-1', valor: 2850, data_vencimento: '2026-03-10', status: 'aberto' },
+      { id: 't', cliente_id: 'cli-1', valor: 2850, data_vencimento: '2026-03-10', status: 'aberto' },
     ];
     const plano = planejarImportacao([linha(2, '5511900000001', 2850.0)], mapa, existentes);
     expect(plano.duplicatas).toBe(1);
@@ -580,7 +581,7 @@ describe('planejarImportacao', () => {
 
   it('título de OUTRO cliente não bloqueia a inserção', () => {
     const existentes: TituloExistente[] = [
-      { cliente_id: 'cli-2', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' },
+      { id: 't', cliente_id: 'cli-2', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' },
     ];
     const plano = planejarImportacao([linha(2, '5511900000001', 100)], mapa, existentes);
     expect(plano.aInserir).toHaveLength(1);
@@ -602,6 +603,7 @@ describe('planejarImportacao', () => {
   // Medido em 2026-12-31: a consulta só trazia títulos `aberto`, então a
   // reimportação criava uma segunda cobrança de quem tinha prometido pagar.
   const comStatus = (status: TituloExistente['status']): TituloExistente => ({
+    id: 't',
     cliente_id: 'cli-1',
     valor: 100,
     data_vencimento: '2026-03-10',
@@ -653,7 +655,7 @@ describe('planejarImportacao', () => {
 
   it('nada a fazer com lista vazia', () => {
     const plano = planejarImportacao([], mapa, []);
-    expect(plano).toEqual({ aInserir: [], duplicatas: 0, jaPagas: [], semCliente: [] });
+    expect(plano).toEqual({ aInserir: [], duplicatas: 0, aCompletar: [], comOutraNota: [], jaPagas: [], semCliente: [] });
   });
 });
 
@@ -686,7 +688,7 @@ describe('removerJaExistentes', () => {
   it('remove os que já existem e mantém os que faltam', () => {
     const restantes = removerJaExistentes(
       [pendente('cli-1', 100), pendente('cli-2', 200)],
-      [{ cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' }],
+      [{ id: 't', cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' }],
     );
     expect(restantes).toHaveLength(1);
     expect(restantes[0].cliente_id).toBe('cli-2');
@@ -697,13 +699,13 @@ describe('removerJaExistentes', () => {
     // reenviaria um título que o banco acabou de recusar — laço infinito.
     const restantes = removerJaExistentes(
       [pendente('cli-1', 2850.0)],
-      [{ cliente_id: 'cli-1', valor: 2850, data_vencimento: '2026-03-10', status: 'aberto' }],
+      [{ id: 't', cliente_id: 'cli-1', valor: 2850, data_vencimento: '2026-03-10', status: 'aberto' }],
     );
     expect(restantes).toHaveLength(0);
   });
 
   it('concorda com planejarImportacao sobre o que é duplicata', () => {
-    const existentes: TituloExistente[] = [{ cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' }];
+    const existentes: TituloExistente[] = [{ id: 't', cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' }];
     const mapa = new Map([['5511900000001', 'cli-1']]);
 
     const plano = planejarImportacao(
@@ -719,7 +721,7 @@ describe('removerJaExistentes', () => {
 
   it('título pago não conta como existente: o índice único também não o enxerga', () => {
     const existe = (status: TituloExistente['status']): TituloExistente[] => [
-      { cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status },
+      { id: 't', cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status },
     ];
     expect(removerJaExistentes([pendente('cli-1', 100)], existe('pago'))).toHaveLength(1);
     expect(removerJaExistentes([pendente('cli-1', 100)], existe('promessa'))).toHaveLength(0);
@@ -733,7 +735,7 @@ describe('removerJaExistentes', () => {
   it('vencimento diferente não é o mesmo título', () => {
     const restantes = removerJaExistentes(
       [pendente('cli-1', 100, '2026-04-10')],
-      [{ cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' }],
+      [{ id: 't', cliente_id: 'cli-1', valor: 100, data_vencimento: '2026-03-10', status: 'aberto' }],
     );
     expect(restantes).toHaveLength(1);
   });

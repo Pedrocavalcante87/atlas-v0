@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // O lado da ESCRITA da importação: como gravar um lote de títulos convivendo
-// com o índice único `idx_titulos_nao_pago_unico` (supabase/migration-07).
+// com o índice único `idx_titulos_cobranca_unica` (supabase/migration-08).
 //
 // Este módulo não importa `lib/supabase.ts`. Ele recebe as duas operações de
 // banco de que precisa (`Portas`) e não sabe de onde elas vêm — a rota liga nas
@@ -23,7 +23,13 @@
 // ---------------------------------------------------------------------------
 
 import type { Resultado } from './supabase-io';
-import { removerJaExistentes, type TituloExistente, type TituloParaInserir } from './csv-import';
+import {
+  removerJaExistentes,
+  type NotaACompletar,
+  type PlanoDeImportacao,
+  type TituloExistente,
+  type TituloParaInserir,
+} from './csv-import';
 
 /** SQLSTATE de violação de unicidade — aqui significa "outra importação chegou primeiro". */
 export const CONFLITO_UNICIDADE = '23505';
@@ -159,5 +165,35 @@ export async function gravarLoteDeTitulos(
       return conciliar(lote, gravados, r.mensagem, portas);
     }
     pendentes = restantes;
+  }
+}
+
+/**
+ * Planeja a gravação e anota o número da nota nos títulos que não o tinham.
+ *
+ * A anotação vem ANTES do insert e muda o plano: duas importações simultâneas
+ * podem querer dar notas diferentes ao mesmo título antigo. Quem perde a corrida
+ * precisa replanejar com o banco de agora, senão a linha dela contaria como
+ * duplicata de um título que virou de outra nota, e a cobrança sumiria.
+ *
+ * Não conseguir anotar não perde dinheiro (o título já existe e continua
+ * devido), então vira aviso em vez de parar a importação. `lerExistentes` lança
+ * quando o banco não responde, e aí quem chama aborta.
+ */
+export async function planejarComNotas(portas: {
+  lerExistentes(): Promise<TituloExistente[]>;
+  planejar(existentes: TituloExistente[]): PlanoDeImportacao;
+  /** Anota o lote inteiro ou nada; devolve quantos títulos mudaram. */
+  completar(notas: NotaACompletar[]): Promise<Resultado<number>>;
+}): Promise<{ plano: PlanoDeImportacao; notasCompletadas: number; semAnotar: number }> {
+  let notasCompletadas = 0;
+  for (let tentativa = 1; ; tentativa++) {
+    const plano = portas.planejar(await portas.lerExistentes());
+    const faltam = plano.aCompletar.length;
+    if (faltam === 0 || tentativa > MAX_TENTATIVAS_CONFLITO) return { plano, notasCompletadas, semAnotar: faltam };
+
+    const r = await portas.completar(plano.aCompletar);
+    if (r.ok) notasCompletadas += r.data;
+    else if (r.codigo !== CONFLITO_UNICIDADE) return { plano, notasCompletadas, semAnotar: faltam };
   }
 }

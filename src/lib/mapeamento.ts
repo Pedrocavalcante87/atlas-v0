@@ -15,11 +15,18 @@
 // data continua sendo o parser determinístico (§9, barreira #1).
 // ---------------------------------------------------------------------------
 
-import { normalizarHeader } from './csv-import';
+import { chaveDoCabecalho, normalizarHeader } from './csv-import';
 
 export const CAMPOS = ['nome', 'telefone', 'valor', 'data_vencimento'] as const;
 export type Campo = (typeof CAMPOS)[number];
-export type Mapeamento = Record<Campo, string>;
+/**
+ * Campo opcional: sem ele a importação funciona como sempre. `null` é "esta
+ * planilha não tem" (a pessoa viu e decidiu); ausente é "ninguém foi
+ * perguntado" — mapeamento guardado antes da migration-08.
+ */
+export const CAMPO_NOTA = 'numero_nota';
+export type Mapeamento = Record<Campo, string> & { [CAMPO_NOTA]?: string | null };
+export type SugestaoDeMapeamento = Partial<Record<Campo | typeof CAMPO_NOTA, string | null>>;
 export type OrigemDoMapeamento = 'informado' | 'lembrado' | 'automatico';
 
 export const ROTULO_DO_CAMPO: Record<Campo, string> = {
@@ -28,6 +35,39 @@ export const ROTULO_DO_CAMPO: Record<Campo, string> = {
   valor: 'Valor em aberto',
   data_vencimento: 'Vencimento',
 };
+export const ROTULO_DA_NOTA = 'Número da nota';
+
+/**
+ * Nomes que só podem ser o número da nota ou do título, do mais para o menos
+ * específico. Ficam de fora "documento" sozinho (costuma ser CPF), "nosso
+ * número" (muda quando o boleto é reemitido) e "pedido"/"contrato" (um só pode
+ * ter várias notas): para esses, a pessoa escolhe a coluna na tela.
+ */
+const NOMES_DA_NOTA = [
+  'nf', 'nfe', 'nf_e', 'nfs_e', 'nfse', 'nota_fiscal', 'nota', 'numero_nota', 'numero_da_nota', 'n_nota', 'no_nota',
+  'nr_nota', 'nro_nota', 'num_nota', 'numero_nota_fiscal', 'numero_da_nota_fiscal', 'n_nota_fiscal', 'nr_nota_fiscal',
+  'numero_nf', 'n_nf', 'no_nf', 'nr_nf', 'nro_nf', 'num_nf', 'numero_da_nf', 'numero_nfe', 'nr_nfe', 'num_nfe', 'n_nfe',
+  'duplicata', 'numero_duplicata', 'nr_duplicata', 'num_duplicata', 'n_duplicata',
+  'numero_titulo', 'numero_do_titulo', 'nr_titulo', 'nro_titulo', 'num_titulo', 'n_titulo',
+  'numero_documento', 'numero_do_documento', 'nr_documento', 'nro_documento', 'num_documento', 'n_documento',
+  'nr_doc', 'num_doc', 'n_doc', 'nro_doc',
+];
+
+/** A coluna do número da nota, pelo nome. Coluna com cara de CPF ou CNPJ não serve. */
+export function acharColunaDaNota(
+  headers: string[],
+  linhas: { celulas: Record<string, string> }[],
+  jaUsadas: string[],
+): string | null {
+  for (const nome of NOMES_DA_NOTA) {
+    const h = headers.find((x) => chaveDoCabecalho(x) === nome && !jaUsadas.includes(x));
+    if (!h) continue;
+    const digitos = linhas.map((l) => (l.celulas[h] ?? '').replace(/\D/g, '').length).filter((n) => n > 0);
+    const pessoais = digitos.filter((n) => n === 11 || n === 14).length;
+    if (digitos.length > 0 && pessoais * 2 <= digitos.length) return h;
+  }
+  return null;
+}
 
 /**
  * Identidade de um formato de arquivo: o conjunto dos cabeçalhos, normalizados
@@ -56,6 +96,9 @@ export function validarMapeamento(
   const existentes = new Set(headers);
   const resultado = {} as Mapeamento;
   const usadas = new Map<string, Campo>();
+  const repetida = (coluna: string, a: string, b: string) =>
+    `A coluna "${coluna}" foi escolhida para ${a.toLowerCase()} e para ${b.toLowerCase()}. ` +
+    'Cada campo precisa de uma coluna diferente.';
 
   for (const campo of CAMPOS) {
     const coluna = m[campo];
@@ -67,15 +110,21 @@ export function validarMapeamento(
     }
     const outro = usadas.get(coluna);
     if (outro) {
-      return {
-        ok: false,
-        motivo:
-          `A coluna "${coluna}" foi escolhida para ${ROTULO_DO_CAMPO[outro].toLowerCase()} e para ` +
-          `${ROTULO_DO_CAMPO[campo].toLowerCase()}. Cada campo precisa de uma coluna diferente.`,
-      };
+      return { ok: false, motivo: repetida(coluna, ROTULO_DO_CAMPO[outro], ROTULO_DO_CAMPO[campo]) };
     }
     usadas.set(coluna, campo);
     resultado[campo] = coluna;
+  }
+
+  const nota = m[CAMPO_NOTA];
+  if (nota === null || nota === '') resultado[CAMPO_NOTA] = null;
+  else if (nota !== undefined) {
+    if (typeof nota !== 'string' || !existentes.has(nota)) {
+      return { ok: false, motivo: `A coluna "${String(nota)}" não existe neste arquivo.` };
+    }
+    const outro = usadas.get(nota);
+    if (outro) return { ok: false, motivo: repetida(nota, ROTULO_DO_CAMPO[outro], ROTULO_DA_NOTA) };
+    resultado[CAMPO_NOTA] = nota;
   }
   return { ok: true, mapeamento: resultado };
 }

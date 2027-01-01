@@ -17,7 +17,7 @@
 import { categorizarTitulo, REGRA_VERSAO } from './prioridade';
 import { telefoneDoLink } from './fotografia';
 import { descreverLeitura, type PerfilDeData, type PerfilDeValor } from './csv-import';
-import { CAMPOS, ROTULO_DO_CAMPO, type Campo, type OrigemDoMapeamento } from './mapeamento';
+import { CAMPO_NOTA, CAMPOS, ROTULO_DA_NOTA, ROTULO_DO_CAMPO, type Campo, type OrigemDoMapeamento } from './mapeamento';
 import {
   dataLocalISO,
   formatarData,
@@ -114,8 +114,10 @@ interface ProvaGravada {
   celula: string;
 }
 
+type PorCampo = Partial<Record<Campo | typeof CAMPO_NOTA, string>>;
+
 interface LeituraDoLote {
-  colunas: Partial<Record<Campo, string>> | null;
+  colunas: PorCampo | null;
   origem: OrigemDoMapeamento | null;
   valor: PerfilDeValor | null;
   data: PerfilDeData | null;
@@ -137,11 +139,11 @@ export function lerLeituraDoLote(leitura: unknown): LeituraDoLote {
     return { colunas: null, origem: null, valor: null, data: null, provas: { valor: null, data: null } };
   }
 
-  let colunas: Partial<Record<Campo, string>> | null = null;
+  let colunas: PorCampo | null = null;
   if (ehObjeto(leitura.colunas)) {
     const c = leitura.colunas;
     colunas = {};
-    for (const campo of CAMPOS) {
+    for (const campo of [...CAMPOS, CAMPO_NOTA] as const) {
       if (typeof c[campo] === 'string') colunas[campo] = c[campo] as string;
     }
   }
@@ -170,11 +172,11 @@ export function lerLeituraDoLote(leitura: unknown): LeituraDoLote {
   return { colunas, origem, valor, data, provas };
 }
 
-/** As quatro células de `importacao_linhas.original`, ou null se a forma não bate. */
-function lerOriginal(original: unknown): Partial<Record<Campo, string>> | null {
+/** As células mapeadas de `importacao_linhas.original`, ou null se a forma não bate. */
+function lerOriginal(original: unknown): PorCampo | null {
   if (!ehObjeto(original)) return null;
-  const r: Partial<Record<Campo, string>> = {};
-  for (const c of CAMPOS) if (typeof original[c] === 'string') r[c] = original[c] as string;
+  const r: PorCampo = {};
+  for (const c of [...CAMPOS, CAMPO_NOTA] as const) if (typeof original[c] === 'string') r[c] = original[c] as string;
   return Object.keys(r).length > 0 ? r : null;
 }
 
@@ -231,6 +233,8 @@ function eventosDaOrigem(
     const pares = CAMPOS.map((c) =>
       leitura.colunas?.[c] ? `${ROTULO_DO_CAMPO[c]} ← coluna "${leitura.colunas[c]}"` : `${ROTULO_DO_CAMPO[c]} ← (não registrado)`,
     );
+    // Opcional: a maioria das planilhas antigas não a tem, e a falta não é lacuna.
+    if (leitura.colunas[CAMPO_NOTA]) pares.push(`${ROTULO_DA_NOTA} ← coluna "${leitura.colunas[CAMPO_NOTA]}"`);
     detalhes.push(
       `Colunas ${leitura.origem ? ROTULO_ORIGEM[leitura.origem] : '(como foram escolhidas não foi registrado)'}: ${pares.join('; ')}.`,
     );
@@ -256,8 +260,8 @@ function eventosDaOrigem(
 
   const original = linhaDoArquivo && linhaDoArquivo !== 'indisponivel' ? lerOriginal(linhaDoArquivo.original) : null;
   if (original) {
-    const celulas = CAMPOS.filter((c) => original[c] !== undefined).map(
-      (c) => `${leitura.colunas?.[c] ? `"${leitura.colunas[c]}"` : ROTULO_DO_CAMPO[c]} = "${original[c]}"`,
+    const celulas = ([...CAMPOS, CAMPO_NOTA] as const).filter((c) => original[c] !== undefined).map(
+      (c) => `${leitura.colunas?.[c] ? `"${leitura.colunas[c]}"` : c === CAMPO_NOTA ? ROTULO_DA_NOTA : ROTULO_DO_CAMPO[c]} = "${original[c]}"`,
     );
     detalhes.push(`No arquivo: ${celulas.join('; ')}.`);
     fontes.push('importacao_linhas.original');

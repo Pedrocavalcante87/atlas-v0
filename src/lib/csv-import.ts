@@ -587,6 +587,33 @@ export interface LinhaImportacao {
   telefone: string;
   valor: number;
   dataVencimento: string;
+  /** Já normalizado (`normalizarNota`). Ausente quando a planilha não traz. */
+  numeroNota?: string;
+}
+
+const NOTA_TAMANHO_MAXIMO = 60;
+
+/**
+ * O número da nota numa escrita só. Ele decide se duas linhas são a mesma
+ * cobrança, e a mesma nota chega como `21001`, `021.001`, `NF-e 21001` ou
+ * `21001.0` conforme o sistema que exportou: comparar o texto cru cobraria a
+ * mesma dívida duas vezes.
+ *
+ * `null` = não há número confiável (vazio, "s/n", notação científica do Excel,
+ * que já perdeu dígitos). A linha segue sem nota, com a regra de sempre.
+ */
+export function normalizarNota(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  let s = semAcento(raw).toUpperCase();
+  if (/^\d+([.,]\d+)?E\+?\d+$/.test(s)) return null;
+  s = s
+    .replace(/^(?:NOTA(?: FISCAL)?|NFS-?E|NFC-?E|NF-?E|NFS|NF|DUPLICATA|DUPL?)[\s.:#-]*(?=N|\d)/, '')
+    .replace(/^N(?:[º°O]|RO?|UMERO)?[\s.:#-]*(?=\d)/, '')
+    .replace(/\s*([/-])\s*/g, '$1')
+    .replace(/^(\d+)[.,]0$/, '$1');
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  s = s.replace(/(^|[/-])0+(?=\d)/g, '$1');
+  return /[1-9]/.test(s) && s.length <= NOTA_TAMANHO_MAXIMO ? s : null;
 }
 
 const VALOR_MAXIMO = 1_000_000_000; // 1 bilhão — teto de sanidade, não regra de negócio
@@ -657,7 +684,9 @@ export function validarLinhaRecebida(input: unknown): ResultadoValidacao {
     };
   }
 
-  return { ok: true, linha: { linha, nome, telefone, valor, dataVencimento } };
+  // Nota ilegível não recusa a linha: o dinheiro é devido com ou sem o número.
+  const numeroNota = normalizarNota(l.numeroNota);
+  return { ok: true, linha: { linha, nome, telefone, valor, dataVencimento, ...(numeroNota ? { numeroNota } : {}) } };
 }
 
 // ---------------------------------------------------------------------------
@@ -675,11 +704,13 @@ export function validarLinhaRecebida(input: unknown): ResultadoValidacao {
 
 /** Um título já existente no banco, no formato mínimo para detectar duplicata. */
 export interface TituloExistente {
+  id: string;
   cliente_id: string;
   valor: number;
   data_vencimento: string;
   /** Decide se o título já é a mesma cobrança (não pago) ou uma já encerrada (pago). */
   status: StatusTitulo;
+  numero_nota?: string | null;
 }
 
 /** Título pronto para inserção, com a linha de origem para relatar erro. */
@@ -688,6 +719,14 @@ export interface TituloParaInserir {
   cliente_id: string;
   valor: number;
   data_vencimento: string;
+  numero_nota?: string;
+}
+
+/** Um título já gravado sem número de nota que passa a ter o da planilha. */
+export interface NotaACompletar {
+  id: string;
+  numero_nota: string;
+  linha: number;
 }
 
 export interface PlanoDeImportacao {
@@ -699,13 +738,22 @@ export interface PlanoDeImportacao {
    * no sistema de origem, e só quem conhece o cliente sabe.
    */
   jaPagas: LinhaImportacao[];
+  /** Entre as duplicatas, as que dizem o número da nota de um título que não o tinha. */
+  aCompletar: NotaACompletar[];
+  /**
+   * Entre as que entram, as iguais a um título gravado com OUTRA nota que não
+   * está neste arquivo. Costuma ser cobrança nova mesmo; mas se a coluna da nota
+   * mudou de uma exportação para outra, é a mesma dívida, e só a pessoa sabe.
+   */
+  comOutraNota: LinhaImportacao[];
   /** Linhas cujo cliente não voltou do upsert — nunca devem sumir caladas. */
   semCliente: LinhaImportacao[];
 }
 
 /**
- * Chave de identidade de um título: mesmo cliente, mesmo valor, mesmo
- * vencimento. O status não entra na chave; quem decide o que fazer com um
+ * O que um título precisa ter igual para PODER ser a mesma cobrança: cliente,
+ * valor e vencimento. Com número de nota dos dois lados, ele desempata (ver
+ * `planejarImportacao`). O status não entra na chave; quem decide o que fazer com um
  * título pago é `planejarImportacao`.
  *
  * `Number(valor)` normaliza os dois lados antes de comparar: o Postgres devolve
@@ -730,18 +778,21 @@ function chaveDoTitulo(clienteId: string, valor: number, dataVencimento: string)
  * e a reconciliação pós-conflito, o retry reenvia algo que já existe e a
  * importação entra em laço ou reporta número errado.
  */
-export function removerJaExistentes<T extends { cliente_id: string; valor: number; data_vencimento: string }>(
-  pendentes: T[],
-  existentes: TituloExistente[],
-): T[] {
-  const jaExiste = new Set(
-    existentes
-      .filter((t) => t.status !== 'pago')
-      .map((t) => chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento)),
-  );
-  return pendentes.filter(
-    (t) => !jaExiste.has(chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento)),
-  );
+export function removerJaExistentes<
+  T extends { cliente_id: string; valor: number; data_vencimento: string; numero_nota?: string },
+>(pendentes: T[], existentes: TituloExistente[]): T[] {
+  const jaExiste = new Set<string>();
+  for (const t of existentes) {
+    if (t.status === 'pago') continue;
+    const chave = chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento);
+    jaExiste.add(chave);
+    if (t.numero_nota) jaExiste.add(`${chave}|${t.numero_nota}`);
+  }
+  // Com nota, só a mesma nota é o mesmo título; sem nota, qualquer um igual é.
+  return pendentes.filter((t) => {
+    const chave = chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento);
+    return !jaExiste.has(t.numero_nota ? `${chave}|${t.numero_nota}` : chave);
+  });
 }
 
 /**
@@ -783,6 +834,21 @@ export function clientesParaUpsert(
  *   - pago → `jaPagas`, a menos que a linha esteja em `autorizadas`.
  *
  * Se existem os dois, vence o não pago: a cobrança já está em andamento.
+ *
+ * O número da nota (migration-08) separa duas cobranças que antes contavam como
+ * uma. Ele só separa quando os DOIS lados o têm:
+ *
+ *   - linha com nota × título com a mesma nota → a mesma cobrança;
+ *   - linha com nota × título com outra nota → cobranças diferentes;
+ *   - linha com nota × título não pago SEM nota → a mesma dívida, gravada antes
+ *     de o Atlas guardar o número. Cada título assim responde por UMA linha e
+ *     recebe o número dela (`aCompletar`); a segunda nota igual é cobrança nova;
+ *   - linha com nota × título PAGO sem nota → `jaPagas` para todas: não há como
+ *     saber qual das notas foi paga, e cobrar quem pagou é o erro mais caro;
+ *   - linha sem nota × qualquer título igual → a mesma cobrança, como sempre foi.
+ *
+ * As linhas com nota são decididas antes das sem nota, para o resultado não
+ * depender da ordem do arquivo.
  */
 export function planejarImportacao(
   linhas: LinhaImportacao[],
@@ -790,15 +856,51 @@ export function planejarImportacao(
   titulosExistentes: TituloExistente[],
   autorizadas: ReadonlySet<number> = new Set(),
 ): PlanoDeImportacao {
-  const vistos = new Set<string>();
-  const pagos = new Set<string>();
+  /** Tudo que já existe ou já foi aceito com o mesmo cliente, valor e vencimento. */
+  interface Grupo {
+    emCobranca: boolean;
+    notas: Set<string>;
+    semNota: string[];
+    pago: boolean;
+    pagoSemNota: boolean;
+    notasPagas: Set<string>;
+    /** Notas gravadas no banco, pagas ou não — para `comOutraNota`. */
+    notasGravadas: Set<string>;
+    notasDoArquivo: Set<string>;
+  }
+  const grupos = new Map<string, Grupo>();
+  const grupoDe = (chave: string): Grupo => {
+    let g = grupos.get(chave);
+    if (!g) {
+      g = {
+        emCobranca: false, notas: new Set(), semNota: [], pago: false, pagoSemNota: false,
+        notasPagas: new Set(), notasGravadas: new Set(), notasDoArquivo: new Set(),
+      };
+      grupos.set(chave, g);
+    }
+    return g;
+  };
+
   for (const t of titulosExistentes) {
-    (t.status === 'pago' ? pagos : vistos).add(chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento));
+    const g = grupoDe(chaveDoTitulo(t.cliente_id, t.valor, t.data_vencimento));
+    if (t.numero_nota) g.notasGravadas.add(t.numero_nota);
+    if (t.status === 'pago') {
+      g.pago = true;
+      if (t.numero_nota) g.notasPagas.add(t.numero_nota);
+      else g.pagoSemNota = true;
+    } else {
+      g.emCobranca = true;
+      if (t.numero_nota) g.notas.add(t.numero_nota);
+      else g.semNota.push(t.id);
+    }
   }
 
   const aInserir: TituloParaInserir[] = [];
   const semCliente: LinhaImportacao[] = [];
   const jaPagas: LinhaImportacao[] = [];
+  const aCompletar: NotaACompletar[] = [];
+  const comNota: { l: LinhaImportacao; nota: string; clienteId: string; g: Grupo }[] = [];
+  const semNota: { l: LinhaImportacao; clienteId: string; g: Grupo }[] = [];
   let duplicatas = 0;
 
   for (const l of linhas) {
@@ -807,28 +909,62 @@ export function planejarImportacao(
       semCliente.push(l);
       continue;
     }
+    const g = grupoDe(chaveDoTitulo(clienteId, l.valor, l.dataVencimento));
+    if (l.numeroNota) {
+      g.notasDoArquivo.add(l.numeroNota);
+      comNota.push({ l, nota: l.numeroNota, clienteId, g });
+    } else semNota.push({ l, clienteId, g });
+  }
 
-    const chave = chaveDoTitulo(clienteId, l.valor, l.dataVencimento);
-    if (vistos.has(chave)) {
-      duplicatas++;
-      continue;
-    }
-
-    vistos.add(chave);
-    if (pagos.has(chave) && !autorizadas.has(l.linha)) {
+  const aceitar = (l: LinhaImportacao, clienteId: string, foiPaga: boolean) => {
+    if (foiPaga && !autorizadas.has(l.linha)) {
       jaPagas.push(l);
-      continue;
+      return;
     }
-
     aInserir.push({
       linha: l.linha,
       cliente_id: clienteId,
       valor: l.valor,
       data_vencimento: l.dataVencimento,
+      ...(l.numeroNota ? { numero_nota: l.numeroNota } : {}),
     });
+  };
+
+  for (const { l, nota, clienteId, g } of comNota) {
+    if (g.notas.has(nota)) {
+      duplicatas++;
+      continue;
+    }
+    g.notas.add(nota);
+    g.emCobranca = true;
+    const anterior = g.semNota.shift();
+    if (anterior) {
+      aCompletar.push({ id: anterior, numero_nota: nota, linha: l.linha });
+      duplicatas++;
+      continue;
+    }
+    aceitar(l, clienteId, g.pagoSemNota || g.notasPagas.has(nota));
   }
 
-  return { aInserir, duplicatas, jaPagas, semCliente };
+  for (const { l, clienteId, g } of semNota) {
+    if (g.emCobranca) {
+      duplicatas++;
+      continue;
+    }
+    g.emCobranca = true;
+    aceitar(l, clienteId, g.pago);
+  }
+
+  const inseridas = new Set(aInserir.map((t) => t.linha));
+  const comOutraNota = comNota
+    .filter(({ l, g }) => inseridas.has(l.linha) && [...g.notasGravadas].some((n) => !g.notasDoArquivo.has(n)))
+    .map(({ l }) => l);
+
+  // Decidido com nota antes de sem nota; devolvido na ordem do arquivo.
+  aInserir.sort((a, b) => a.linha - b.linha);
+  jaPagas.sort((a, b) => a.linha - b.linha);
+
+  return { aInserir, duplicatas, jaPagas, aCompletar, comOutraNota, semCliente };
 }
 
 /** Quebra uma lista em lotes de no máximo `tamanho`. */

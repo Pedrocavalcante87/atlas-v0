@@ -44,6 +44,15 @@
 
 begin;
 
+-- Depois da migration-08 este arquivo não serve mais: ele compara só cliente,
+-- valor e vencimento, e apagaria títulos de notas diferentes.
+do $$ begin
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'titulos' and column_name = 'numero_nota') then
+    raise exception 'A migration-08 já foi aplicada neste banco. Não rode este arquivo: ele apagaria títulos de notas diferentes.';
+  end if;
+end $$;
+
 -- Ninguém grava título entre a limpeza e a criação do índice.
 lock table titulos in share row exclusive mode;
 with r as (
