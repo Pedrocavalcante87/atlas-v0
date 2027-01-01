@@ -2,7 +2,7 @@
 
 > Uma planilha de títulos em aberto entra. A resposta de **quem cobrar hoje, e o que mandar** sai.
 
-`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 630 casos`
+`Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Supabase/PostgreSQL` · `Vitest — 665 casos`
 
 ---
 
@@ -16,7 +16,7 @@ em módulos testados, e as decisões difíceis estão documentadas junto do cód
 O que este repositório tenta demonstrar, além de "funciona":
 
 - **Domínio separado de I/O.** Priorização, ciclo de vida do título, parsing de CSV e apuração de
-  receita são funções puras — por isso 630 testes rodam em ~2s sem banco, sem browser e sem mock
+  receita são funções puras — por isso 665 testes rodam em ~2s sem banco, sem browser e sem mock
   de framework.
 - **Interface que diz a verdade e funciona para quem a opera.** Registro de pagamento pede
   confirmação com o valor; cada linha da fila diz quando o cliente foi contatado pela última vez;
@@ -323,7 +323,7 @@ de espaços não conta.
 
 **Outras regras de validação de linha:** nome não pode estar em branco; telefone precisa ter a forma de
 número brasileiro (DDD de 2 dígitos + 8 dígitos de fixo ou 9 de celular começando em 9, com ou sem
-+55 — o DDI é acrescentado quando falta; **telefone sem DDD é recusado**, porque o `55` acrescentado
++55 — o DDI é acrescentado quando falta; **com dois telefones na célula, vale o primeiro celular completo (senão o primeiro fixo), e a prévia mostra qual foi usado**; **telefone sem DDD é recusado**, porque o `55` acrescentado
 seria lido como DDD e o WhatsApp abriria o número errado); valor precisa ser
 positivo; e a data precisa cair dentro de uma faixa de 5 anos para trás ou para frente — data fora
 disso costuma ser coluna mapeada errada, não cobrança real.
@@ -466,7 +466,7 @@ O sistema usa três templates, um para cada categoria:
 | Atraso leve | *"Oi [nome], tudo bem? Notei que o pagamento de R$ [valor], que venceu dia [data], ainda tá em aberto. Consegue regularizar ou prefere combinar uma nova data?"* |
 | Atraso longo | *"Oi [nome], o pagamento de R$ [valor] está em atraso há [X] dias. Preciso resolver isso com você — pode me passar uma data certa pra pagamento?"* |
 
-O template preenche automaticamente: primeiro nome do cliente, valor formatado em R$, data de vencimento e quantidade de dias.
+O template preenche automaticamente: o nome (primeiro nome para pessoa, nome inteiro para empresa), valor formatado em R$, data de vencimento e quantidade de dias.
 
 Quando um cliente tem mais de um título em aberto, o sistema não manda uma mensagem por título — ele gera **uma mensagem consolidada**, listando todos os valores e vencimentos, com abertura e fechamento adaptados a se há título vencido entre eles ou não.
 
@@ -583,7 +583,7 @@ banco uma cobrança nova, e a tela pede que você confirme que ela é nova.
 | Banco de dados | Supabase (PostgreSQL) com RLS habilitado, acessado só pelo servidor |
 | Parse de CSV | PapaParse |
 | Autenticação | E-mail + senha (credencial única) · cookie HTTP-only assinado (HMAC-SHA256), verificado no Proxy |
-| Testes | Vitest — 630 casos em 29 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
+| Testes | Vitest — 665 casos em 32 arquivos: domínio, política de I/O, sessão, leitura de resposta no navegador e formatação de exibição |
 
 ---
 
@@ -728,7 +728,7 @@ Tudo abaixo roda em repositório recém-clonado, **sem `.env.local` e sem Supaba
 
 ```bash
 npm install
-npm run test        # 29 arquivos, 630 casos — deve passar em ~2s
+npm run test        # 32 arquivos, 665 casos — deve passar em ~2s
 npm run lint        # sem saída = sem problema
 npx tsc --noEmit    # sem saída = sem erro de tipo
 npm run build       # build de produção completo
@@ -738,7 +738,7 @@ Saída esperada do `npm run test`:
 
 ```
  Test Files  14 passed (14)
-      Tests  630 passed (630)
+      Tests  665 passed (665)
 ```
 
 ### 1. Testes automatizados
@@ -749,7 +749,7 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 
 | Arquivo | Casos | O que garante |
 |---|---|---|
-| `src/lib/csv-import.test.ts` | 120 | Normalização de valor, data e telefone; **formato decidido pela coluna**; reconhecimento de colunas por alias; recusa de valor ambíguo; validação de linha; **paridade entre prévia e confirmação** (nada aprovado na prévia pode ser recusado na gravação); deduplicação e plano de importação |
+| `src/lib/csv-import.test.ts` | 125 | Normalização de valor, data e telefone; **formato decidido pela coluna**; reconhecimento de colunas por alias; recusa de valor ambíguo; validação de linha; **paridade entre prévia e confirmação** (nada aprovado na prévia pode ser recusado na gravação); deduplicação e plano de importação |
 | `src/lib/leitura-planilha.test.ts` | 79 | 63 planilhas bagunçadas (codificação, aspas, colunas em disputa, situação, valor, data, telefone): cada linha é lida certo, recusada com motivo ou vira pergunta |
 | `src/lib/situacao.test.ts` | 30 | O título ainda é devido? Pago, cancelado, parcial, saldo, data de pagamento e texto desconhecido |
 | `src/lib/linha-do-tempo.test.ts` | 25 | "De onde veio isto": origem com arquivo, linha, mapeamento e leitura; linha original; envio com a fotografia do momento; link que aponta para outro número; lacunas ditas como lacunas, nunca preenchidas; falha de leitura que não vira "sem origem" |
@@ -772,6 +772,9 @@ estão em funções puras em `src/lib`, e as rotas apenas as chamam.
 | `src/lib/contagem.test.ts` | 11 | O número animado termina no valor exato, sem passar dele nem mostrar fração de centavo |
 | `src/lib/grafico.test.ts` | 11 | Marcas do eixo, curva que não passa dos valores e ponto sob o cursor |
 | `src/lib/filtro-da-fila.test.ts` | 7 | Quem aparece em cada filtro da lista, inclusive com títulos em prazos diferentes |
+| `src/lib/como-chamar.test.ts` | 22 | Pessoa pelo primeiro nome, empresa pelo nome inteiro, e a mensagem que sai disso |
+| `src/lib/lista-aos-poucos.test.ts` | 4 | Quantos clientes a fila desenha, sem nunca esconder o próximo a cobrar |
+| `src/lib/limites-da-importacao.test.ts` | 3 | Limite de linhas e de tamanho: o que a recusa diz, igual na importação e em `/testar` |
 | `src/lib/credenciais.test.ts` | 9 | Normalização de e-mail e derivação do segredo de sessão a partir das duas partes |
 | `src/lib/rate-limit.test.ts` | 9 | Contagem dentro da janela, expiração e expurgo de entradas velhas (o "agora" é parâmetro, então o teste acerta o relógio) |
 
@@ -859,7 +862,7 @@ estado uns para os outros.
    importados.
 4. Vá para a **Lista do dia** e confira que os clientes aparecem com os vencidos primeiro, por
    prioridade (maior `dias × valor` no topo), e sob o filtro certo.
-5. Expanda uma linha → a mensagem deve citar o primeiro nome, o valor formatado em R$ e os dias de
+5. Expanda uma linha → a mensagem deve citar o primeiro nome (ou o nome inteiro, se for empresa), o valor formatado em R$ e os dias de
    atraso. Cliente com mais de um título deve ter **uma** mensagem consolidada citando todos.
 6. Clique em **Cobrar** → abre o WhatsApp Web/app com o texto preenchido. De volta ao
    Atlas, a linha passa a dizer **"Contatado hoje às HH:MM"**, o botão vira
@@ -1021,7 +1024,7 @@ instrução de rodar `supabase/migration-05-trilha-de-auditoria.sql`.
 
 | # | Verificação | Como |
 |---|---|---|
-| 1 | Suíte automatizada verde | `npm run test` → 630/630 |
+| 1 | Suíte automatizada verde | `npm run test` → 665/665 |
 | 2 | Lint e tipos limpos | `npm run lint` · `npx tsc --noEmit` |
 | 3 | Build de produção | `npm run build` |
 | 4 | Login exigido em toda rota | Cenário 0 |
@@ -1165,11 +1168,11 @@ está nos comentários de cabeçalho desses arquivos e em [ARCHITECTURE.md](ARCH
 - Não há notificações ou lembretes agendados: a reentrada de um título acontece quando você abre
   a lista do dia, não por aviso ativo.
 - A exportação de relatórios não está implementada.
-- Não há paginação **de tela** na lista do dia: todos os clientes da fila são exibidos de uma vez.
-  Com muitos títulos a página fica lenta para montar — em base de teste, ~6,6s para 915 linhas. O
-  custo é de renderização, não de banco (a leitura em si responde em menos de 1s no mesmo cenário).
-  A *leitura* é paginada internamente e sempre completa; o que não existe é limitar quantas linhas
-  aparecem por vez.
+- A importação aceita até 20.000 linhas e 4 MB por arquivo. Acima disso a tela diz o tamanho do
+  arquivo, o limite e o que fazer, e nada é importado.
+- A lista do dia mostra 50 clientes por vez, com "Mostrar mais"; totais, filtros, busca e ordem valem
+  para todos. Com muitos milhares de clientes na fila a página ainda demora a abrir (cerca de 10 s com
+  20 mil, em desenvolvimento).
 - Não é possível editar um cliente ou título já importado pela interface (nome ou telefone errado).
   A saída é corrigir na origem e reimportar, ou alterar direto no banco. Pelo mesmo motivo, um
   resultado registrado não se desfaz pela tela — por isso "Pago" pede confirmação antes de gravar.

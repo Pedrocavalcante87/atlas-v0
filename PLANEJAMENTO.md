@@ -620,7 +620,7 @@ Um ciclo, inteiramente dentro do domínio de cobrança que já existe:
 6. **Desfazer importação**, com a regra de preservação do §9/#7.
 
 **Fora deste recorte, de propósito**: IA, segundo domínio, multi-tenant, multi-moeda, XLSX,
-paginação de UI.
+paginação de UI (feita depois, em 2027-01-01, só na lista do dia).
 
 **Por que este recorte** — [DECISÃO]: é o único conjunto **certamente necessário nos dois futuros
 possíveis** (Atlas só-cobrança ou Atlas plataforma); corrige um defeito financeiro presente e

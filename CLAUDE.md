@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 630 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 665 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 630 casos, todos em src/lib/
+npm run test    # vitest — 665 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 630 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 665 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
 nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
@@ -259,7 +259,9 @@ lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é J
 `cobrancas-por-dia.ts` (clientes cobrados por dia, da trilha), `contagem.ts` (o número animado termina
 no valor exato) , `grafico.ts` (eixo, posições e a curva que não inventa saldo) e `filtro-da-fila.ts` (os recortes da lista).
 
-`ensaio.ts` (planilha lida e priorizada sem banco, resumo sem dado de cliente).
+`como-chamar.ts` (pessoa ou empresa, e a mensagem com o nome certo), `lista-aos-poucos.ts` (quantos
+clientes desenhar, sem esconder o próximo), `limites-da-importacao.ts` (linhas e tamanho, com o mesmo
+texto em `/testar`), `ensaio.ts` (planilha lida e priorizada sem banco, resumo sem dado de cliente).
 
 **Validação visual existe**, fora da suíte: não há teste de componente, mas a interface pode ser
 exercitada num navegador real (Edge headless controlado por `puppeteer-core` instalado fora do
@@ -295,6 +297,7 @@ src/
 │   ├── EvolucaoDaCarteira.tsx, DistribuicaoDosVencimentos.tsx, GraficoRecuperado.tsx # gráficos da home
 │   ├── HistoricoDeCobrancas.tsx, MaioresDevedores.tsx, AtividadeRecente.tsx # apoio, abaixo da fila
 │   ├── ClienteLinha.tsx  # uma linha = um cliente; expande para os títulos
+│   ├── TelefonesEscolhidos.tsx # células com dois telefones e qual foi usado (importação e /testar)
 │   ├── Avisos.tsx      # avisos flutuantes (provedor no layout, `useAvisos`)
 │   └── Marca.tsx       # símbolo + wordmark
 ├── lib/
@@ -316,6 +319,9 @@ src/
 │   ├── evolucao-da-carteira.ts # domínio puro: saldo por dia, só nos dias que dá para provar
 │   ├── cobrancas-por-dia.ts # domínio puro: clientes cobrados por dia, da trilha
 │   ├── filtro-da-fila.ts # domínio puro: quem aparece em cada recorte da lista
+│   ├── lista-aos-poucos.ts # exibição pura: quantos clientes da fila desenhar por vez
+│   ├── como-chamar.ts  # domínio puro: primeiro nome para pessoa, nome inteiro para empresa
+│   ├── limites-da-importacao.ts # domínio puro: máximo de linhas e MB, e o texto da recusa
 │   ├── contagem.ts, grafico.ts # exibição pura: quadros do número animado, geometria dos gráficos
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
 │   ├── lote-importacao.ts # domínio puro do lote: id, prazo da prévia, por que não dá para confirmar
@@ -482,6 +488,10 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   horas (medido, ver §Descobertas empíricas).
 - **Filtro e busca da fila só escondem.** A ordem é a do domínio, a tela abre sempre em "Todos", e a
   linha escondida continua montada (`visivel`) para não perder o erro de um envio em curso.
+- **A fila desenha 50 clientes por vez** (`lib/lista-aos-poucos.ts`), sempre até o próximo a cobrar.
+  Totais, contagens, filtro, busca e ordem são calculados sobre a fila inteira, e o rodapé diz quantos
+  faltam. Só é montado quem já apareceu: montar todos fazia cada letra da busca levar 6 s com 20 mil
+  clientes. Os dados de todos ainda vão para o navegador (30 MB, 2,8 MB comprimidos, com 20 mil).
 - **Celular não rola na horizontal.** Tabela que não cabe esconde colunas secundárias e desce
   valor e prazo para baixo do nome; ação principal (WhatsApp) sempre visível. Dinheiro não
   divide largura com outro card no celular — cortado ("R$ 10.56…") não serve.
@@ -536,6 +546,17 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   (celular) dígitos; com 10 ou 11 o `55` é DDD e o país falta. A versão anterior olhava só o
   prefixo, e um celular `(55) 99999-8888` ia para o banco sem DDI, passava a validação de 10–15
   dígitos e mandava a cobrança para outro número pelo `wa.me`.
+- **Dois telefones na mesma célula: vale o primeiro celular completo, senão o primeiro fixo** (desde
+  2027-01-01, `validarTelefone`). Antes o título era recusado. A prévia e `/testar` listam cada célula
+  e o número usado (`telefonesEscolhidos`), e a célula original fica no lote. Número sem DDD não
+  empresta o do vizinho, e pedaços de números diferentes nunca são juntados.
+- **Pessoa é chamada pelo primeiro nome, empresa pelo nome inteiro** (`lib/como-chamar.ts`, regra
+  versão 3). É um palpite pelo nome, porque não há campo que diga; na dúvida vai o nome inteiro, que
+  nunca fica errado.
+- **O limite da importação é 20.000 linhas e 4 MB** (`lib/limites-da-importacao.ts`), escrito na tela
+  antes do envio e na recusa, com o que fazer. Não há limite de clientes: cada linha é de um só. Os
+  4 MB existem porque acima de 10 MB o Next corta o corpo no proxy e a rota responde 500 vazio, e a
+  Vercel documenta 4,5 MB. Tela e servidor leem a mesma constante; não escreva o número à mão.
 - **Telefone sem DDD é recusado, não completado.** Mesma raiz do item acima, outro caminho:
   `9999-1111` (8 dígitos) ou `99999-8888` (9) ganhava `55` na frente e virava 10 ou 11 dígitos —
   dentro da faixa antiga de 10–15 — com o `55` lido como DDD de Santa Maria/RS. Visto numa
@@ -815,8 +836,9 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
   sustenta a apuração de recuperado. A mitigação escolhida é a confirmação com o valor antes de
   gravar (ver §Convenções), não o desfazer depois.
 - Notificações/lembretes agendados, exportação de relatórios, edição de cliente/título pela UI,
-  integrações com ERP, paginação **de UI** da lista do dia (quantos cards mostrar por vez — não
-  confundir com paginar a *leitura*, que passou a ser obrigatória, ver §Leitura de listas).
+  integrações com ERP.
+- ~~Paginação de UI da lista do dia~~ — **feita** em 2027-01-01, a pedido do usuário, depois de uma
+  planilha com 1.008 clientes na fila dar 73 mil elementos na página (ver §Convenções).
 - Testes de componente React e E2E em CI.
 - ~~Batching na importação de CSV~~ — **feito**: a confirmação grava em lote (ver ARCHITECTURE.md
   §4.2). Transação de verdade continua fora: o PostgREST não expõe transação multi-requisição, e a

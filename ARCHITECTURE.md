@@ -227,7 +227,8 @@ Passo 2 — confirmação (grava no banco, EM LOTE):
 **O número de requisições não depende mais de N.** Antes eram 3 idas ao banco por linha (upsert,
 consulta de duplicata, insert): 90 linhas custavam 270 requisições e 67s, com crescimento linear,
 num endpoint que aceita até 20.000 linhas. Medido depois: 30 linhas 1,2s · 90 linhas 0,8s ·
-300 linhas 1,5s. A fórmula passou a ser `ceil(U/500) + ceil(U/100) + ceil(I/500)` requisições,
+300 linhas 1,5s · 20.000 linhas, cada uma de um cliente novo, 49s (prévia 39s), com 150 ms simulados
+por ida ao banco (2027-01-01, Postgres local). A fórmula passou a ser `ceil(U/500) + ceil(U/100) + ceil(I/500)` requisições,
 com U = clientes únicos e I = títulos a inserir.
 
 A decisão de quem inserir vive em `lib/csv-import.ts::planejarImportacao` — domínio puro, coberto
@@ -614,7 +615,7 @@ deles.
 
 - Sem camada de repositório: mudar um nome de coluna ou tabela exige busca manual em todos os
   arquivos que chamam `lib/supabase.ts`. Decisão consciente, não um descuido — ver §12.
-- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **630 casos**, todos
+- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **665 casos**, todos
   em `src/lib/`. Cobrem score e categorização (`prioridade`), parsing e planejamento do lote
   (`csv-import`), leitura de planilha bagunçada (`leitura-planilha`, `situacao`), apuração (`recuperacao`), classificação de falha e paginação por cursor
   (`supabase-io`), a máquina de estados de conflito (`importacao`), a assinatura/expiração do
@@ -637,10 +638,13 @@ deles.
   `onConflict` mira a PK e estoura 23505; e `onConflict` só aceita nomes de coluna, sem o predicado
   que o Postgres exige para inferir um índice parcial. Por isso a aplicação trata o 23505 em vez de
   pedir `DO NOTHING` — se um dia alguém quiser `DO NOTHING` de verdade aqui, o caminho é RPC.
-- **A lista do dia renderiza todos os clientes da fila de uma vez.** Medido em base de teste:
-  ~3,8s para 734 cards (1149 títulos) e ~6,6s para 915 cards. O custo é **render, não banco** — a
-  consulta paginada responde em menos de 1s no mesmo cenário. Paginação de UI continua fora de
-  escopo por decisão, mas é o próximo gargalo real de percepção, e é decisão de produto.
+- ~~A lista do dia renderiza todos os clientes da fila de uma vez~~ — **resolvido em 2027-01-01**: a
+  fila desenha 50 por vez (`lib/lista-aos-poucos.ts`). Com cerca de mil clientes na fila, a página caiu
+  de 73.822 para 4.199 elementos e, no celular, de 191 mil para 13 mil pixels de altura. **O que
+  sobra**: os dados de todos os clientes ainda seguem para o navegador, porque filtro e busca rodam lá.
+  Com 20 mil clientes na fila são 30 MB (2,8 MB comprimidos) e a página leva cerca de 10 s em
+  desenvolvimento. Filtrar no servidor resolveria; não foi feito, porque nenhuma empresa real chegou
+  perto disso.
 - `upload/page.tsx` tem ~950 linhas, com o estado do fluxo e seis componentes de apresentação
   (`Previa`, `AvisoDeFusao`, `RelatorioFinal`, `LinhaDaAnalise`, `AvisoDeFalha`)
   no mesmo arquivo. Com a tela de mapeamento entregue (2026-12-09), o motivo para esperar acabou:
@@ -674,7 +678,7 @@ deles.
 ## 11. Partes incompletas ou com uso residual
 
 **Documentadas como limitação de escopo do v0** (ver README): sem envio automático de mensagens,
-sem agendamento/lembretes, sem exportação de relatórios, sem paginação na lista do dia,
+sem agendamento/lembretes, sem exportação de relatórios,
 autenticação por credencial única da empresa (e-mail + senha) sem usuários individuais.
 
 **Notadas na leitura do código, não documentadas — status atual:**
