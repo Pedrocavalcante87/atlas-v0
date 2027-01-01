@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fotografarEnvio, linkWhatsApp, telefoneDoLink, faltaMigrationDaTrilha } from './fotografia';
+import { fotografarEnvio, montarRegistros, linkWhatsApp, telefoneDoLink, faltaMigrationDaTrilha } from './fotografia';
 import { REGRA_VERSAO } from './prioridade';
 
 const base = {
@@ -49,5 +49,34 @@ describe('faltaMigrationDaTrilha', () => {
     expect(faltaMigrationDaTrilha('42703')).toBe(true);
     expect(faltaMigrationDaTrilha('23505')).toBe(false);
     expect(faltaMigrationDaTrilha('')).toBe(false);
+  });
+});
+
+describe('montarRegistros', () => {
+  const clientes = { nome: 'Ana Souza', telefone: '5511999998888' };
+  const titulos = [
+    { id: 'b', valor: 20, data_vencimento: '2026-12-02', clientes },
+    { id: 'a', valor: 10, data_vencimento: '2026-12-01', clientes },
+  ];
+  const montar = (ids: string[], lidos = titulos) =>
+    montarRegistros({ ids, titulos: lidos, mensagem: 'Oi', linkAberto: 'https://wa.me/5511999998888' });
+
+  it('uma linha por título, cada uma com o próprio valor e vencimento', () => {
+    const { linhas, naoEncontrados } = montar(['a', 'b']);
+    expect(linhas.map((l) => [l.titulo_id, l.valor, l.data_vencimento, l.mensagem_enviada, l.resultado])).toEqual([
+      ['a', 10, '2026-12-01', 'Oi', null],
+      ['b', 20, '2026-12-02', 'Oi', null],
+    ]);
+    expect(naoEncontrados).toEqual([]);
+  });
+
+  it('título que o banco não devolveu é dito, e os outros são registrados', () => {
+    const { linhas, naoEncontrados } = montar(['a', 'sumiu', 'b']);
+    expect(linhas.map((l) => l.titulo_id)).toEqual(['a', 'b']);
+    expect(naoEncontrados).toEqual(['sumiu']);
+  });
+
+  it('título sem cliente não ganha registro sem destino', () => {
+    expect(montar(['a'], [{ ...titulos[1], clientes: null as never }])).toEqual({ linhas: [], naoEncontrados: ['a'] });
   });
 });

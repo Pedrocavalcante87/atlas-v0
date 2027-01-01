@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 676 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 679 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 676 casos, todos em src/lib/
+npm run test    # vitest — 679 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 676 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 679 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
 nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
@@ -736,7 +736,7 @@ Cada um está garantido por mecanismo, não por disciplina de quem escreve o có
 | Prévia e confirmação contam duplicata igual | `planejarImportacao` chamada nas duas pontas |
 | Confirmar o mesmo lote duas vezes não grava duas vezes | Reserva do lote por `update` condicional de status, atômico no Postgres; quem perde recebe 409 |
 | Desfazer importação nunca apaga título pago nem com histórico | `desfazer_importacao` (migration-04): filtro `status = 'aberto' and not exists interacoes`, com os títulos travados antes de decidir |
-| Envio registrado sempre diz para qual número e com que cálculo o Atlas abriu o WhatsApp | `registrarEnvio` lê título e cliente do banco e grava a fotografia no mesmo insert; sem ela, lança (migration-05) |
+| Envio registrado sempre diz para qual número e com que cálculo o Atlas abriu o WhatsApp | `registrarEnvio` lê títulos e cliente do banco e grava a fotografia de cada um no mesmo insert; sem ela, lança (migration-05) |
 | A trilha de auditoria não se apaga pela aplicação | Gatilhos da migration-06: `interacoes` recusa DELETE e todo UPDATE que não seja preencher um resultado vazio ou o `set null` de título apagado; lote fora de `previa` e as linhas dele recusam DELETE. Quem tem acesso de dono ao banco ainda pode desligá-los |
 | Todo título importado sabe de onde veio | `titulos.importacao_id` + `importacao_linha`, gravados no insert; `on delete set null` — apagar um lote nunca apaga dinheiro |
 | Falha de infraestrutura nunca é apresentada como erro do dado do usuário | `ehFalhaDeInfraestrutura` + `resultado: 'indisponivel'` |
@@ -971,8 +971,11 @@ Não são esquecimentos — foram avaliados e adiados por não serem o gargalo a
   `atualizarStatusTitulo` lançam de propósito (o histórico é a única prova de que a cobrança
   aconteceu). O componente de lista não capturava, e o resultado era o pior dos dois mundos: o WhatsApp
   abria, o botão travava em "Registrando envio..." e o registro não existia. Ao chamar uma Server
-  Action de um componente, trate a rejeição e mostre o que falhou — em lote, com
-  `Promise.allSettled`, para saber **quantos** falharam.
+  Action de um componente, trate a rejeição e mostre o que falhou.
+- **Vários títulos, UMA Server Action.** As ações rodam em série e cada uma relê a carteira: uma por
+  título levava uns 10 s num cliente com 10 (simulação com 9.500 títulos). `registrarEnvio` recebe todos
+  os ids e grava num INSERT só, tudo ou nada; `naoGravados` diz quais não existiam mais, e a tela os lista
+  pelo valor. Exceção lançada = nenhum registro confirmado.
 
 ---
 

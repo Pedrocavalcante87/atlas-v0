@@ -113,26 +113,32 @@ export default function ClienteLinha({ grupo, contato, hoje, dias, nivel, proxim
     setEnviando(true);
     setErro('');
 
-    // `allSettled`, não `all`: o clique já abriu o WhatsApp numa aba nova, e
-    // `all` rejeitaria no primeiro erro sem dizer quantos dos outros títulos
-    // chegaram a ser registrados. "Falhou" e "falhou 1 de 3" são situações
-    // diferentes para quem vai conferir o histórico depois.
-    const r = await Promise.allSettled(
-      pendentes.map((t) =>
-        registrarEnvio(t.id, mensagemConsolidada, linkWhatsApp(cliente.telefone, mensagemConsolidada)),
-      ),
-    );
-    const falhas = r.filter((x) => x.status === 'rejected').length;
-
-    setEnviando(false);
-
-    // registrarEnvio falha alto de propósito (actions/index.ts) para que a
-    // perda de histórico não passe despercebida — quem chama precisa mostrar.
-    if (falhas > 0) {
+    // O clique já abriu o WhatsApp numa aba nova: o que falta é saber se o
+    // histórico ficou, e de quais títulos.
+    let naoGravados: string[];
+    try {
+      const link = linkWhatsApp(cliente.telefone, mensagemConsolidada);
+      ({ naoGravados } = await registrarEnvio(pendentes.map((t) => t.id), mensagemConsolidada, link));
+    } catch {
+      // Vão todos num comando só, então não há metade gravada. Mas a resposta
+      // pode ter se perdido depois de gravar: "não confirmado" é o que se sabe.
       setErro(
-        falhas === pendentes.length
-          ? 'A mensagem foi aberta, mas o envio não ficou registrado.'
-          : `A mensagem foi aberta, mas ${falhas} de ${pendentes.length} títulos não tiveram o envio registrado.`,
+        `A mensagem foi aberta, mas o registro do envio não foi confirmado${
+          pendentes.length > 1 ? ` para nenhum dos ${pendentes.length} títulos` : ''
+        }. Confira o histórico do cliente antes de cobrar de novo.`,
+      );
+      return;
+    } finally {
+      setEnviando(false);
+    }
+
+    if (naoGravados.length > 0) {
+      const quais = pendentes
+        .filter((t) => naoGravados.includes(t.id))
+        .map((t) => `${formatarMoeda(t.valor)} (venc. ${formatarData(t.data_vencimento)})`);
+      setErro(
+        `Envio registrado em ${pendentes.length - naoGravados.length} de ${pendentes.length} títulos. ` +
+          `Sem registro, porque não existe mais no banco: ${quais.join(', ')}.`,
       );
       return;
     }

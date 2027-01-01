@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 
 import type { Categoria } from '@/types';
-import { categorizarTitulo, REGRA_VERSAO } from './prioridade';
+import { calcularDiasAtraso, categorizarTitulo, REGRA_VERSAO } from './prioridade';
 
 /** O link que a lista do dia abre. Um lugar só: o mesmo texto que o navegador
  *  abre é o que a fotografia compara. */
@@ -63,6 +63,50 @@ export function fotografarEnvio(args: {
     dias_atraso: args.diasAtraso,
     regra_versao: REGRA_VERSAO,
   };
+}
+
+/** O que o servidor lê de cada título antes de registrar o envio. */
+export interface TituloDoEnvio {
+  id: string;
+  valor: number;
+  data_vencimento: string;
+  clientes: { nome: string; telefone: string } | null;
+}
+
+/**
+ * Uma linha de histórico por título da mensagem, cada uma com a SUA fotografia.
+ * Título que o banco não devolveu não vira linha nem some: volta em
+ * `naoEncontrados`, para a tela dizer qual ficou sem registro.
+ */
+export function montarRegistros(args: {
+  ids: string[];
+  titulos: TituloDoEnvio[];
+  mensagem: string;
+  linkAberto: string | null;
+}) {
+  const porId = new Map(args.titulos.map((t) => [t.id, t]));
+  const naoEncontrados: string[] = [];
+  const linhas = args.ids.flatMap((id) => {
+    const titulo = porId.get(id);
+    if (!titulo?.clientes) {
+      naoEncontrados.push(id);
+      return [];
+    }
+    return [
+      {
+        titulo_id: id,
+        mensagem_enviada: args.mensagem,
+        resultado: null,
+        ...fotografarEnvio({
+          titulo,
+          cliente: titulo.clientes,
+          linkAberto: args.linkAberto,
+          diasAtraso: calcularDiasAtraso(titulo.data_vencimento),
+        }),
+      },
+    ];
+  });
+  return { linhas, naoEncontrados };
 }
 
 /** Código de erro de coluna que não existe: a migration-05 não foi rodada. */

@@ -615,7 +615,7 @@ deles.
 
 - Sem camada de repositório: mudar um nome de coluna ou tabela exige busca manual em todos os
   arquivos que chamam `lib/supabase.ts`. Decisão consciente, não um descuido — ver §12.
-- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **676 casos**, todos
+- ~~Nenhum teste automatizado~~ — **parcialmente resolvido**: `npm run test`, **679 casos**, todos
   em `src/lib/`. Cobrem score e categorização (`prioridade`), parsing e planejamento do lote
   (`csv-import`), leitura de planilha bagunçada (`leitura-planilha`, `situacao`), apuração (`recuperacao`), classificação de falha e paginação por cursor
   (`supabase-io`), a máquina de estados de conflito (`importacao`), a assinatura/expiração do
@@ -712,9 +712,9 @@ autenticação por credencial única da empresa (e-mail + senha) sem usuários i
   migrou intacto para `ClienteLinha.tsx`): `handleEnviar` não
   tratava a rejeição de `registrarEnvio`, então o botão travava em "Registrando envio..." e o
   usuário seguia para o WhatsApp achando que a cobrança fora registrada — exatamente a perda
-  silenciosa de histórico que `actions/index.ts` passou a evitar falhando alto. Agora usa
-  `Promise.allSettled` (para saber **quantos** dos títulos do cliente falharam, não só que houve
-  falha) e mostra o aviso na própria linha.
+  silenciosa de histórico que `actions/index.ts` passou a evitar falhando alto. Hoje é uma ação só
+  para todos os títulos do cliente, com um INSERT: ou ficam todos, ou a linha avisa que nenhum foi
+  confirmado. Título que não existe mais no banco é listado pelo valor.
 - **Os templates de mensagem não sabem que houve promessa quebrada.** Um título que reentra usa o
   template da categoria de urgência dele. Para o caso comum (título vencido) o texto serve; para
   uma promessa sobre título ainda a vencer, a mensagem fala de vencimento e ignora o combinado.
