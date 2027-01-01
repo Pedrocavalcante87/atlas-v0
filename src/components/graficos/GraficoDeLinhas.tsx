@@ -60,6 +60,9 @@ export default function GraficoDeLinhas({ titulo, series, pontos: todos }: Props
         <div role="group" aria-label="Destacar série" className="flex flex-wrap gap-x-1 -ml-2.5 -mt-1.5">
           {series.map((s, i) => {
             const valor = pontos[n - 1].valores[i];
+            // Reserva a largura do maior valor: um número mais comprido sob o
+            // cursor mudaria a quebra da linha e o gráfico sairia do lugar.
+            const maisLongo = todos.map((p) => formatarMoeda(p.valores[i])).reduce((a, b) => (b.length > a.length ? b : a));
             return (
               <button
                 key={s.rotulo}
@@ -70,8 +73,9 @@ export default function GraficoDeLinhas({ titulo, series, pontos: todos }: Props
                 className={`px-2.5 py-1.5 rounded-md text-left cursor-pointer transition-[opacity,background-color] duration-200
                             hover:bg-superficie-afundada ${isolada !== null && isolada !== i ? 'opacity-55' : ''}`}
               >
-                <span className="block text-titulo font-medium text-texto">
-                  <span className={ativo !== null ? 'hidden' : undefined}>
+                <span className="grid *:[grid-area:1/1] text-titulo font-medium text-texto">
+                  <span aria-hidden className="invisible numero">{maisLongo}</span>
+                  <span className={ativo !== null ? 'invisible' : undefined}>
                     <AnimatedCurrency valor={valor} />
                   </span>
                   {ativo !== null && <span className="numero">{formatarMoeda(pontos[ativo].valores[i])}</span>}

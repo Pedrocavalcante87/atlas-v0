@@ -12,6 +12,7 @@ import EvolucaoDaCarteira from '@/components/EvolucaoDaCarteira';
 import DistribuicaoDosVencimentos from '@/components/DistribuicaoDosVencimentos';
 import GraficoRecuperado from '@/components/GraficoRecuperado';
 import HistoricoDeCobrancas from '@/components/HistoricoDeCobrancas';
+import UltimaLeitura from '@/components/UltimaLeitura';
 import MaioresDevedores from '@/components/MaioresDevedores';
 import { FalhaDoGrafico, GraficoCarregando } from '@/components/graficos/Vazio';
 import Painel from '@/components/ui/Painel';
@@ -186,6 +187,7 @@ export default async function HomePage() {
       e instanceof SupabaseIndisponivelError ? e.message : 'Erro inesperado ao carregar os dados.';
     return (
       <Pagina>
+        <UltimaLeitura falha={mensagem}>
         <CabecalhoPagina titulo="Lista do dia" />
         {/* Nenhum número nem lista vazia: "nada para cobrar" seria uma
             afirmação falsa quando a verdade é "não consegui ler o banco". */}
@@ -200,6 +202,7 @@ export default async function HomePage() {
         >
           {mensagem}
         </Aviso>
+        </UltimaLeitura>
       </Pagina>
     );
   }
@@ -249,6 +252,9 @@ export default async function HomePage() {
 
   return (
     <Pagina>
+      {/* Na mesma posição da tela de falha acima: é o que mantém a lista
+          montada quando uma releitura não responde. */}
+      <UltimaLeitura falha={null}>
       <RecorteDaFila>
       <CabecalhoPagina
         titulo="Lista do dia"
@@ -396,6 +402,7 @@ export default async function HomePage() {
         </div>
       </div>
       </RecorteDaFila>
+      </UltimaLeitura>
     </Pagina>
   );
 }

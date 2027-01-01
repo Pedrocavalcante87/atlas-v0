@@ -34,6 +34,7 @@ import {
   IconeVerificar,
   IconeChama,
   IconeBandeira,
+  IconeRelogio,
 } from './ui/Icone';
 import { useAvisos } from './Avisos';
 import type { ContatoDoCliente } from './FilaCobranca';
@@ -43,10 +44,15 @@ interface Props {
   contato: ContatoDoCliente | null;
   /** YYYY-MM-DD do servidor. Vem pronto para servidor e navegador concordarem na hidratação. */
   hoje: string;
-  /** Posição deste cliente entre os vencidos de hoje (lib/nivel-de-prioridade.ts). */
+  /** O título mais atrasado dele no recorte à vista (lib/filtro-da-fila.ts). */
+  dias: number;
+  /** Nível de urgência dele na fila de hoje (lib/nivel-de-prioridade.ts). */
   nivel: NivelDePrioridade;
   /** O próximo a cobrar: o botão dele já nasce em destaque. */
   proximo: boolean;
+  /** Mora na fila, que segura a ordem enquanto houver linha aberta. */
+  aberta: boolean;
+  onAbrir: (abrir: boolean) => void;
   /** Falso quando o filtro ou a busca da fila esconde este cliente. */
   visivel: boolean;
 }
@@ -56,6 +62,7 @@ const NIVEL: Record<NivelDePrioridade, { rotulo: string; Icone: typeof IconeRaio
   critica: { rotulo: 'Crítica', Icone: IconeRaio },
   alta: { rotulo: 'Alta', Icone: IconeChama },
   media: { rotulo: 'Média', Icone: IconeBandeira },
+  baixa: { rotulo: 'Baixa', Icone: IconeRelogio },
 };
 
 /** Quanto o botão diz "Registrado" antes de virar "Reenviar". */
@@ -75,8 +82,7 @@ const ROTULO_RESOLVIDO: Record<StatusTitulo, string> = {
  * dia. Os títulos individuais aparecem ao expandir, porque o cliente pode
  * pagar um e não outro, e o registro de resultado é por título.
  */
-export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, visivel }: Props) {
-  const [aberta, setAberta] = useState(false);
+export default function ClienteLinha({ grupo, contato, hoje, dias, nivel, proximo, aberta, onAbrir, visivel }: Props) {
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
   const [acabouDeRegistrar, setAcabouDeRegistrar] = useState(false);
@@ -85,7 +91,9 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
   const [resolvidos, setResolvidos] = useState<Record<string, StatusTitulo>>({});
   const [confirmandoPago, setConfirmandoPago] = useState<string | null>(null);
   const [pedindoPromessa, setPedindoPromessa] = useState<string | null>(null);
-  const [dataPromessa, setDataPromessa] = useState('');
+  // Uma data por título, e só o registro apaga: fechar o formulário ou abrir o
+  // de outro título não pode jogar fora o que já foi digitado.
+  const [datasPromessa, setDatasPromessa] = useState<Record<string, string>>({});
   const avisar = useAvisos();
 
   const { cliente, titulos, valorTotal, diasAtrasoMax, mensagemConsolidada } =
@@ -105,26 +113,32 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
     setEnviando(true);
     setErro('');
 
-    // `allSettled`, não `all`: o clique já abriu o WhatsApp numa aba nova, e
-    // `all` rejeitaria no primeiro erro sem dizer quantos dos outros títulos
-    // chegaram a ser registrados. "Falhou" e "falhou 1 de 3" são situações
-    // diferentes para quem vai conferir o histórico depois.
-    const r = await Promise.allSettled(
-      pendentes.map((t) =>
-        registrarEnvio(t.id, mensagemConsolidada, linkWhatsApp(cliente.telefone, mensagemConsolidada)),
-      ),
-    );
-    const falhas = r.filter((x) => x.status === 'rejected').length;
-
-    setEnviando(false);
-
-    // registrarEnvio falha alto de propósito (actions/index.ts) para que a
-    // perda de histórico não passe despercebida — quem chama precisa mostrar.
-    if (falhas > 0) {
+    // O clique já abriu o WhatsApp numa aba nova: o que falta é saber se o
+    // histórico ficou, e de quais títulos.
+    let naoGravados: string[];
+    try {
+      const link = linkWhatsApp(cliente.telefone, mensagemConsolidada);
+      ({ naoGravados } = await registrarEnvio(pendentes.map((t) => t.id), mensagemConsolidada, link));
+    } catch {
+      // Vão todos num comando só, então não há metade gravada. Mas a resposta
+      // pode ter se perdido depois de gravar: "não confirmado" é o que se sabe.
       setErro(
-        falhas === pendentes.length
-          ? 'A mensagem foi aberta, mas o envio não ficou registrado.'
-          : `A mensagem foi aberta, mas ${falhas} de ${pendentes.length} títulos não tiveram o envio registrado.`,
+        `A mensagem foi aberta, mas o registro do envio não foi confirmado${
+          pendentes.length > 1 ? ` para nenhum dos ${pendentes.length} títulos` : ''
+        }. Confira o histórico do cliente antes de cobrar de novo.`,
+      );
+      return;
+    } finally {
+      setEnviando(false);
+    }
+
+    if (naoGravados.length > 0) {
+      const quais = pendentes
+        .filter((t) => naoGravados.includes(t.id))
+        .map((t) => `${formatarMoeda(t.valor)} (venc. ${formatarData(t.data_vencimento)})`);
+      setErro(
+        `Envio registrado em ${pendentes.length - naoGravados.length} de ${pendentes.length} títulos. ` +
+          `Sem registro, porque não existe mais no banco: ${quais.join(', ')}.`,
       );
       return;
     }
@@ -141,9 +155,11 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
     try {
       await atualizarStatusTitulo(tituloId, status, titulo.mensagem, promessa);
       setResolvidos((r) => ({ ...r, [tituloId]: status }));
-      setConfirmandoPago(null);
-      setPedindoPromessa(null);
-      setDataPromessa('');
+      // Só o que era DESTE título. O registro leva segundos, e nesse tempo a
+      // pessoa pode ter aberto o formulário de outro.
+      setConfirmandoPago((id) => (id === tituloId ? null : id));
+      setPedindoPromessa((id) => (id === tituloId ? null : id));
+      setDatasPromessa((d) => ({ ...d, [tituloId]: '' }));
       // A confirmação vai para fora da linha: a revalidação tira o título da
       // fila, e com o único título do cliente a linha inteira some. Nome
       // completo, não o primeiro: em "FERREIRA & ASSOCIADOS ME" o primeiro
@@ -177,16 +193,21 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
 
   function alternarPromessa(tituloId: string) {
     setConfirmandoPago(null);
-    setDataPromessa('');
     setPedindoPromessa((id) => (id === tituloId ? null : tituloId));
   }
 
-  const rotuloPrazo = rotuloVencimento(diasAtrasoMax, 'curto');
+  const rotuloPrazo = rotuloVencimento(dias, 'curto');
   const prazo = (
-    <Badge tom={tomDoPrazo(diasAtrasoMax)}>
+    <Badge tom={tomDoPrazo(dias)}>
       <IconePromessa className="w-3 h-3" />
       {rotuloPrazo}
     </Badge>
+  );
+  // A mensagem cobra tudo o que o cliente deve, então o atraso maior não some.
+  const outroAtraso = dias !== diasAtrasoMax && (
+    <span className="self-center text-legenda text-texto-suave">
+      também <span className="numero">{rotuloVencimento(diasAtrasoMax)}</span>
+    </span>
   );
   const { rotulo: rotuloNivel, Icone: IconeNivel } = NIVEL[nivel];
   const prioridade = (
@@ -223,7 +244,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
       rotulo={aberta ? 'Recolher títulos' : 'Ver títulos e mensagem'}
       aria-expanded={aberta}
       aria-controls={idExpansao}
-      onClick={() => setAberta((v) => !v)}
+      onClick={() => onAbrir(!aberta)}
     >
       <IconeDivisa className={`w-3.5 h-3.5 transition-transform duration-150 ${aberta ? 'rotate-90' : ''}`} />
     </BotaoIcone>
@@ -273,7 +294,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
         disabled={enviando || emCurso !== null}
         // Com a linha aberta, a confirmação aparece no próprio título,
         // dentro da lista; fechada, numa linha logo abaixo.
-        onClick={() => (tituloUnico ? pedirConfirmacaoDePago(tituloUnico.id) : setAberta(true))}
+        onClick={() => (tituloUnico ? pedirConfirmacaoDePago(tituloUnico.id) : onAbrir(true))}
       >
         <IconePago />
       </BotaoIcone>
@@ -289,7 +310,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
         // caminho do teclado. Selecionar texto e clicar num botão não contam.
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('a, button, input') || window.getSelection()?.toString()) return;
-          setAberta((v) => !v);
+          onAbrir(!aberta);
         }}
         className={`group/linha cursor-pointer max-md:block linha-entra border-b border-borda last:border-0 max-md:first:border-t transition-colors duration-150 ${
           aberta ? 'bg-linha-hover' : 'hover:bg-linha-hover'
@@ -331,6 +352,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
           <div className="md:hidden mt-2.5 pl-12 flex flex-wrap gap-1.5">
             {prazo}
             {prioridade}
+            {outroAtraso}
           </div>
           {acoes(true)}
         </td>
@@ -343,6 +365,7 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
         <td className="hidden md:table-cell px-3 py-4 align-middle whitespace-nowrap">
           <div className="flex flex-col items-start gap-1.5">
             {prazo}
+            {outroAtraso && <span className="pl-0.5">{outroAtraso}</span>}
             {/* Em tela média não cabe mais uma coluna: a prioridade desce para cá. */}
             <div className="xl:hidden">{prioridade}</div>
           </div>
@@ -518,10 +541,10 @@ export default function ClienteLinha({ grupo, contato, hoje, nivel, proximo, vis
                           <FormularioPromessa
                             idCampo={`promessa-${t.id}`}
                             valor={t.valor}
-                            data={dataPromessa}
+                            data={datasPromessa[t.id] ?? ''}
                             registrando={emCurso === t.id}
-                            onMudarData={setDataPromessa}
-                            onRegistrar={() => marcar(t.id, 'promessa', dataPromessa)}
+                            onMudarData={(data) => setDatasPromessa((d) => ({ ...d, [t.id]: data }))}
+                            onRegistrar={() => marcar(t.id, 'promessa', datasPromessa[t.id])}
                             onCancelar={() => setPedindoPromessa(null)}
                           />
                         )}

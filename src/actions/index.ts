@@ -4,8 +4,13 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { supabase } from '@/lib/supabase';
 import { gravar, ler } from '@/lib/supabase-io';
-import { calcularDiasAtraso, calcularSilenciadoAte } from '@/lib/prioridade';
-import { fotografarEnvio, faltaMigrationDaTrilha, MENSAGEM_FALTA_MIGRATION_DA_TRILHA } from '@/lib/fotografia';
+import { calcularSilenciadoAte } from '@/lib/prioridade';
+import {
+  faltaMigrationDaTrilha,
+  MENSAGEM_FALTA_MIGRATION_DA_TRILHA,
+  montarRegistros,
+  type TituloDoEnvio,
+} from '@/lib/fotografia';
 import { COOKIE_SESSAO, sessaoValida } from '@/lib/sessao';
 import { credenciaisDoAmbiente, segredoDeSessao } from '@/lib/credenciais';
 import { StatusTitulo } from '@/types';
@@ -49,57 +54,66 @@ async function exigirSessao(): Promise<void> {
   }
 }
 
+/** Ids por leitura: todos numa URL só estourariam o limite dela num cliente com centenas de títulos. */
+const IDS_POR_LEITURA = 100;
+
 /**
  * Registra que uma mensagem foi enviada, ANTES de sabermos o resultado.
  * Chamado no clique do botão "Enviar via WhatsApp" — o envio em si acontece
  * fora do app (o usuário sai pro WhatsApp), então isso é a única forma de
  * garantir que o histórico exista mesmo se ninguém voltar pra marcar status.
  *
+ * Recebe TODOS os títulos da mensagem. Uma chamada por título relia a carteira
+ * inteira a cada uma, em série: 10 títulos levavam uns 10 s para confirmar.
+ * Continua sendo uma linha de histórico por título.
+ *
+ * As linhas vão num INSERT só, que o Postgres grava inteiro ou não grava. Se
+ * esta função lança, nenhum registro foi confirmado; se volta, `naoGravados`
+ * são os títulos que não existem mais no banco, e todos os outros foram salvos.
+ *
  * Junto vai a fotografia do envio (migration-05, `lib/fotografia.ts`): número,
  * nome, valor, vencimento e cálculo LIDOS DO BANCO agora, não do navegador —
  * e o link que o navegador abriu, guardado como veio, que é a prova do clique.
  */
-export async function registrarEnvio(tituloId: string, mensagem: string, linkAberto: string | null = null) {
+export async function registrarEnvio(
+  tituloIds: string[],
+  mensagem: string,
+  linkAberto: string | null = null,
+): Promise<{ naoGravados: string[] }> {
   await exigirSessao();
 
-  // Sem a fotografia o registro não sai. Gravar só o texto e deixar o número
-  // em branco seria a trilha dizendo menos do que parece; falhar alto aqui é
-  // o mesmo critério do insert abaixo.
-  const { data: titulo } = await ler<{
-    valor: number;
-    data_vencimento: string;
-    clientes: { nome: string; telefone: string } | null;
-  } | null>(
-    (sinal) =>
-      supabase
-        .from('titulos')
-        .select('valor, data_vencimento, clientes(nome, telefone)')
-        .eq('id', tituloId)
-        .abortSignal(sinal)
-        .maybeSingle(),
-    'título do envio',
+  const ids = [...new Set(tituloIds)];
+  const partes = Array.from({ length: Math.ceil(ids.length / IDS_POR_LEITURA) }, (_, i) =>
+    ids.slice(i * IDS_POR_LEITURA, (i + 1) * IDS_POR_LEITURA),
   );
-  if (!titulo?.clientes) {
-    throw new Error('Não foi possível registrar o envio: o título não foi encontrado.');
+  const lidos = await Promise.all(
+    partes.map((parte) =>
+      ler<TituloDoEnvio[]>(
+        (sinal) =>
+          supabase
+            .from('titulos')
+            .select('id, valor, data_vencimento, clientes(nome, telefone)')
+            .in('id', parte)
+            .abortSignal(sinal)
+            // Muitos-para-um: o PostgREST devolve um objeto, não a lista que o parser supõe.
+            .overrideTypes<TituloDoEnvio[], { merge: false }>(),
+        'títulos do envio',
+      ),
+    ),
+  );
+
+  const { linhas, naoEncontrados } = montarRegistros({
+    ids,
+    titulos: lidos.flatMap((l) => l.data),
+    mensagem,
+    linkAberto,
+  });
+  if (linhas.length === 0) {
+    throw new Error('Não foi possível registrar o envio: nenhum título foi encontrado.');
   }
 
-  const fotografia = fotografarEnvio({
-    titulo,
-    cliente: titulo.clientes,
-    linkAberto,
-    diasAtraso: calcularDiasAtraso(titulo.data_vencimento),
-  });
-
-  // Falhar alto, pelo mesmo motivo de atualizarStatusTitulo abaixo: o envio
-  // acontece FORA do app, então esta linha é a única prova de que a cobrança
-  // foi feita. Engolir o erro fazia o histórico sumir sem ninguém notar — e o
-  // usuário cobraria a mesma pessoa de novo achando que nunca tinha falado.
   const r = await gravar<null>(
-    (sinal) =>
-      supabase
-        .from('interacoes')
-        .insert({ titulo_id: tituloId, mensagem_enviada: mensagem, resultado: null, ...fotografia })
-        .abortSignal(sinal),
+    (sinal) => supabase.from('interacoes').insert(linhas).abortSignal(sinal),
     'registro de envio',
   );
 
@@ -113,6 +127,7 @@ export async function registrarEnvio(tituloId: string, mensagem: string, linkAbe
 
   revalidatePath('/');
   revalidatePath('/clientes', 'layout');
+  return { naoGravados: naoEncontrados };
 }
 
 /**

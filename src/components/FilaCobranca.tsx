@@ -4,8 +4,9 @@ import { useMemo, useState } from 'react';
 import { ClienteAgrupado } from '@/types';
 import { paraBusca, plural } from '@/lib/format';
 import { CLIENTES_POR_VEZ, quantosDesenhar } from '@/lib/lista-aos-poucos';
-import { passaNoFiltro, type FiltroDaFila } from '@/lib/filtro-da-fila';
-import { niveisDePrioridade } from '@/lib/nivel-de-prioridade';
+import { passaNoFiltro, prazoNoRecorte, type FiltroDaFila } from '@/lib/filtro-da-fila';
+import { manterOrdem } from '@/lib/ordem-em-uso';
+import { niveisDePrioridade, nivelSemAtraso } from '@/lib/nivel-de-prioridade';
 import ClienteLinha from './ClienteLinha';
 import { useRecorte } from './RecorteDaFila';
 import { Botao } from './ui/Botao';
@@ -21,7 +22,8 @@ import { IconeBusca } from './ui/Icone';
 // títulos individuais, onde o resultado é registrado.
 //
 // A ordem é a que chega da página (lib/prioridade.ts): filtro e busca só
-// escondem linhas, nunca reordenam. A lista abre sempre em "Todos", e um
+// escondem linhas, nunca reordenam. Com uma linha aberta, a ordem que está na
+// tela espera ela fechar (lib/ordem-em-uso.ts). A lista abre sempre em "Todos", e um
 // filtro que não acha ninguém diz isso e oferece a volta — cobrança escondida
 // sem aviso é cobrança perdida.
 //
@@ -67,9 +69,20 @@ const FILTROS: { id: FiltroDaFila; rotulo: string; cor?: string; soQuandoAberto?
 
 const TH = 'px-3 py-2.5 text-legenda font-normal text-texto-suave whitespace-nowrap';
 
-export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
+export default function FilaCobranca({ grupos: doServidor, contatos, hoje }: Props) {
   const { filtro, setFiltro } = useRecorte();
   const [busca, setBusca] = useState('');
+
+  const [abertas, setAbertas] = useState<ReadonlySet<string>>(new Set());
+  const [naTela, setNaTela] = useState(() => doServidor.map((g) => g.cliente.id));
+  const grupos = useMemo(() => {
+    if (!doServidor.some((g) => abertas.has(g.cliente.id))) return doServidor;
+    const porId = new Map(doServidor.map((g) => [g.cliente.id, g]));
+    return manterOrdem([...porId.keys()], naTela).map((id) => porId.get(id)!);
+  }, [doServidor, abertas, naTela]);
+  if (grupos.length !== naTela.length || grupos.some((g, i) => g.cliente.id !== naTela[i])) {
+    setNaTela(grupos.map((g) => g.cliente.id));
+  }
 
   const niveis = useMemo(() => niveisDePrioridade(grupos), [grupos]);
   const termo = paraBusca(busca);
@@ -108,8 +121,8 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
               Quem cobrar primeiro
             </h2>
             <p className="text-legenda text-texto-suave">
-              Uma linha por cliente, com a mensagem pronta. A prioridade compara dias de atraso × valor entre os
-              vencidos de hoje.
+              Uma linha por cliente, com a mensagem pronta. Prioridade: vencidos são Crítica ou Alta, por dias de
+              atraso × valor; vence hoje é Média; a vencer é Baixa.
             </p>
           </div>
           <label className="relative w-full sm:w-60">
@@ -193,17 +206,30 @@ export default function FilaCobranca({ grupos, contatos, hoje }: Props) {
           </tr>
         </thead>
         <tbody className="max-md:block">
-          {grupos.filter((g) => atuais.has(g.cliente.id)).map((grupo) => (
+          {grupos.filter((g) => atuais.has(g.cliente.id)).map((grupo) => {
+            const dias = prazoNoRecorte(filtro, grupo.titulos) ?? grupo.diasAtrasoMax;
+            return (
             <ClienteLinha
               key={grupo.cliente.id}
               grupo={grupo}
               contato={contatos[grupo.cliente.id] ?? null}
               hoje={hoje}
-              nivel={niveis.get(grupo.cliente.id)!}
+              dias={dias}
+              nivel={dias > 0 ? niveis.get(grupo.cliente.id)! : nivelSemAtraso(dias)}
               proximo={grupo.cliente.id === proximo}
+              aberta={abertas.has(grupo.cliente.id)}
+              onAbrir={(abrir) =>
+                setAbertas((a) => {
+                  const nova = new Set(a);
+                  if (abrir) nova.add(grupo.cliente.id);
+                  else nova.delete(grupo.cliente.id);
+                  return nova;
+                })
+              }
               visivel={desenhados.has(grupo.cliente.id)}
             />
-          ))}
+            );
+          })}
         </tbody>
       </table>
 
