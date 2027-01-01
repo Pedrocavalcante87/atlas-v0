@@ -41,17 +41,17 @@ const VARIANTES: Record<VarianteBotao, string> = {
 // propósito. Botão grande com letra grande vira banner — o que muda entre os
 // tamanhos é a área de clique e o peso na composição, não o volume do texto.
 const TAMANHOS: Record<TamanhoBotao, string> = {
-  sm: 'h-7 px-2.5 text-corpo gap-1.5',
-  md: 'h-9 px-3.5 text-corpo gap-2',
-  lg: 'h-10 px-4 text-base gap-2',
+  sm: 'h-9 px-3 text-legenda gap-1.5',
+  md: 'h-10 px-4 text-corpo gap-2',
+  lg: 'h-11 px-5 text-base gap-2',
   // Só a ação única de uma tela sem mais nada — hoje, "Entrar". Aqui o texto
   // cresce junto porque o botão é a composição, não um item dela.
   xl: 'h-12 px-5 text-destaque gap-2',
 };
 
 const BASE =
-  'inline-flex items-center justify-center rounded-md font-medium leading-none ' +
-  // Tracking levemente fechado: em peso 500 e caixa baixa, o rótulo curto de
+  'inline-flex items-center justify-center rounded-md font-semibold leading-none ' +
+  // Tracking levemente fechado: em peso 600 e caixa baixa, o rótulo curto de
   // um botão abre demais e perde a leitura como bloco único.
   'tracking-[-0.006em] whitespace-nowrap ' +
   'transition-colors duration-150 select-none cursor-pointer ' +

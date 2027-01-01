@@ -24,7 +24,7 @@ import KpiCard from '@/components/ui/KpiCard';
 import Aviso from '@/components/ui/Aviso';
 import Badge, { tomDaCategoria } from '@/components/ui/Badge';
 import { estiloBotao } from '@/components/ui/Botao';
-import { IconeTelefone } from '@/components/ui/Icone';
+import { IconeArquivo, IconePago, IconeTelefone } from '@/components/ui/Icone';
 import LinhaDoTempo from '@/components/LinhaDoTempo';
 import { montarLinhaDoTempo, type LinhaDoArquivo, type LoteParaLinhaDoTempo } from '@/lib/linha-do-tempo';
 
@@ -221,6 +221,7 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
         <KpiCard
           rotulo="Em aberto"
+          icone={<IconeArquivo />}
           valor={formatarMoeda(totalAberto)}
           tom={temVencido ? 'risco' : 'neutro'}
           nota={naoPagos.length === 0 ? 'nada a cobrar' : plural(naoPagos.length, 'título', 'títulos')}
@@ -228,6 +229,7 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
         {/* Verde só quando houve dinheiro: "R$ 0,00" em verde lia como conquista. */}
         <KpiCard
           rotulo="Pago"
+          icone={<IconePago />}
           valor={formatarMoeda(totalPago)}
           tom={totalPago > 0 ? 'marca' : 'neutro'}
           nota={pagos.length === 0 ? 'nenhum pagamento registrado' : plural(pagos.length, 'título', 'títulos')}

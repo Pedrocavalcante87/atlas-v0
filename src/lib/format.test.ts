@@ -10,6 +10,8 @@ import {
   formatarHora,
   comMaiuscula,
   rotuloVencimento,
+  iniciais,
+  paraBusca,
 } from './format';
 
 // `toLocaleString` separa "R$" do número com um espaço sem quebra.
@@ -106,5 +108,23 @@ describe('rotuloVencimento', () => {
     expect(rotuloVencimento(0, 'curto')).toBe('vence hoje');
     expect(rotuloVencimento(-1, 'curto')).toBe('vence amanhã');
     expect(rotuloVencimento(-2, 'curto')).toBe('em 2 dias');
+  });
+});
+
+describe('iniciais', () => {
+  it.each([
+    ['Oficina do Zé', 'OZ'],
+    ['Mercado Central Ltda', 'MC'],
+    ['ana', 'A'],
+    ['FERREIRA & ASSOCIADOS ME', 'FA'],
+    ['  Élcio  (loja 2) ', 'ÉL'],
+    ['ME', 'M'],
+    ['', ''],
+  ])('%s → %s', (nome, esperado) => expect(iniciais(nome)).toBe(esperado));
+});
+
+describe('paraBusca', () => {
+  it('ignora acento, caixa e espaço nas pontas', () => {
+    expect(paraBusca(' Clínica São José ')).toBe('clinica sao jose');
   });
 });

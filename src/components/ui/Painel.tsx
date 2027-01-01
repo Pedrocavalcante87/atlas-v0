@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 // ---------------------------------------------------------------------------
 // Bloco de conteúdo com cabeçalho — a superfície padrão das telas.
 //
-// Mesma anatomia do cabeçalho da fila do dia (fundo `cabecalho`, borda de
-// 1px, título em peso 600), para que prévia de importação, histórico do
+// Mesma anatomia em toda tela (fundo branco, borda de 1px, título em peso
+// 600), para que prévia de importação, histórico do
 // cliente e zona de perigo pareçam partes do mesmo produto. Antes cada tela
 // inventava a sua: uma faixa azul-escura aqui, um título em caixa alta ali.
 //
@@ -31,8 +31,8 @@ export default function Painel({ titulo, complemento, acoes, children, className
       className={`bg-superficie border border-borda rounded-lg overflow-hidden ${className}`}
     >
       {titulo && (
-        <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 border-b border-borda bg-cabecalho">
-          <h2 id={idTitulo} className="text-base font-semibold text-texto">
+        <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-3.5 border-b border-borda">
+          <h2 id={idTitulo} className="text-destaque font-semibold text-texto">
             {titulo}
           </h2>
           {complemento && <span className="text-corpo text-texto-suave">{complemento}</span>}

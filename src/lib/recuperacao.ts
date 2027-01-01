@@ -57,8 +57,48 @@ export function somarRecuperado(
   }, 0);
 }
 
+export interface DiaRecuperado {
+  /** YYYY-MM-DD no fuso da empresa. */
+  dia: string;
+  valor: number;
+}
+
 /**
- * Quanto foi recuperado na janela. Usado pela home e por /api/dados.
+ * O mesmo total, dia a dia: um item por dia da janela, inclusive os zerados.
+ *
+ * Usa `somarRecuperado` para decidir o que conta, um título por vez: se as
+ * duas contas tivessem filtros próprios, o gráfico e o indicador poderiam
+ * mostrar totais diferentes lado a lado. Soma em centavos pelo mesmo motivo.
+ */
+export function recuperadoPorDia(
+  titulos: TituloRecuperavel[],
+  dias: number = JANELA_RECUPERACAO_DIAS,
+  agora: Date = new Date(),
+): DiaRecuperado[] {
+  const hoje = dataLocalISO(agora);
+  const centavos = new Map<string, number>();
+  for (let i = dias; i >= 0; i--) centavos.set(somarDias(hoje, -i), 0);
+
+  for (const t of titulos) {
+    const valor = somarRecuperado([t], dias, agora);
+    if (valor === 0) continue;
+    const quando = dataLocalISO(new Date(t.resolvido_em as string));
+    // Relógio do servidor adiantado gravaria "amanhã", que o total conta: cai
+    // no último dia, para a soma dos dias continuar igual ao total.
+    const dia = quando > hoje ? hoje : quando;
+    centavos.set(dia, (centavos.get(dia) ?? 0) + Math.round(valor * 100));
+  }
+  return [...centavos].map(([dia, c]) => ({ dia, valor: c / 100 }));
+}
+
+export interface Recuperado {
+  total: number;
+  quantidade: number;
+  porDia: DiaRecuperado[];
+}
+
+/**
+ * Quanto foi recuperado na janela. Usado pela home; /api/dados usa só o total.
  *
  * Duas falhas diferentes, dois comportamentos diferentes — a distinção importa:
  *
@@ -73,10 +113,11 @@ export function somarRecuperado(
  *   que a rota inteira responda "indisponível" em vez de exibir uma tela cheia
  *   de números que não conferem.
  */
-export async function totalRecuperado(
+export async function lerRecuperado(
   dias: number = JANELA_RECUPERACAO_DIAS,
-): Promise<number | null> {
-  const desde = inicioJanelaRecuperacao(dias).toISOString();
+  agora: Date = new Date(),
+): Promise<Recuperado | null> {
+  const desde = inicioJanelaRecuperacao(dias, agora).toISOString();
 
   try {
     const linhas = await lerPaginado<TituloRecuperavel & { id: string }>((sinal, apos, limite) => {
@@ -90,7 +131,11 @@ export async function totalRecuperado(
 
     // O filtro já veio do banco; somarRecuperado reaplica a janela porque é ele
     // que os testes cobrem — a função continua correta mesmo com linhas a mais.
-    return somarRecuperado(linhas, dias);
+    return {
+      total: somarRecuperado(linhas, dias, agora),
+      quantidade: linhas.length,
+      porDia: recuperadoPorDia(linhas, dias, agora),
+    };
   } catch (e) {
     if (e instanceof SupabaseIndisponivelError && !e.indisponivel) {
       console.error(
@@ -102,4 +147,9 @@ export async function totalRecuperado(
     }
     throw e;
   }
+}
+
+/** Só o total, para quem não mostra o dia a dia. Mesmas regras de falha. */
+export async function totalRecuperado(dias: number = JANELA_RECUPERACAO_DIAS): Promise<number | null> {
+  return (await lerRecuperado(dias))?.total ?? null;
 }

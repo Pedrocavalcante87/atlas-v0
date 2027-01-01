@@ -10,6 +10,9 @@
 // 0 = vence hoje, negativo = ainda vai vencer):
 //
 //   vencidos    títulos da fila com atraso (diasAtraso > 0)
+//   atrasoLongo, atrasoLeve
+//               os vencidos divididos em atraso longo e leve, pelo corte
+//               de `categorizarTitulo` — a regra não é repetida aqui
 //   vencemHoje  títulos da fila que vencem hoje (diasAtraso === 0)
 //   aVencer     títulos da fila que ainda vão vencer (diasAtraso < 0) —
 //               normalmente até 3 dias; um título que voltou por promessa
@@ -23,6 +26,8 @@
 // aqui: a página mostra a tela de indisponibilidade, e não um resumo zerado.
 // ---------------------------------------------------------------------------
 
+import { categorizarTitulo } from './prioridade';
+
 export interface Soma {
   quantidade: number;
   valor: number;
@@ -30,6 +35,8 @@ export interface Soma {
 
 export interface ResumoDoDia {
   vencidos: Soma;
+  atrasoLongo: Soma;
+  atrasoLeve: Soma;
   vencemHoje: Soma;
   aVencer: Soma;
   naFila: Soma & { clientes: number };
@@ -59,13 +66,17 @@ const emReais = (s: Soma): Soma => ({ quantidade: s.quantidade, valor: s.valor /
  */
 export function resumirDia(fila: TituloDaFila[], naoPagos: { valor: number }[]): ResumoDoDia {
   const vencidos = vazia();
+  const atrasoLongo = vazia();
+  const atrasoLeve = vazia();
   const vencemHoje = vazia();
   const aVencer = vazia();
   const clientes = new Set<string>();
 
   for (const t of fila) {
-    if (t.diasAtraso > 0) somar(vencidos, t.valor);
-    else if (t.diasAtraso === 0) somar(vencemHoje, t.valor);
+    if (t.diasAtraso > 0) {
+      somar(vencidos, t.valor);
+      somar(categorizarTitulo(t.diasAtraso) === 'atraso_longo' ? atrasoLongo : atrasoLeve, t.valor);
+    } else if (t.diasAtraso === 0) somar(vencemHoje, t.valor);
     else somar(aVencer, t.valor);
     clientes.add(t.cliente_id);
   }
@@ -75,6 +86,8 @@ export function resumirDia(fila: TituloDaFila[], naoPagos: { valor: number }[]):
 
   return {
     vencidos: emReais(vencidos),
+    atrasoLongo: emReais(atrasoLongo),
+    atrasoLeve: emReais(atrasoLeve),
     vencemHoje: emReais(vencemHoje),
     aVencer: emReais(aVencer),
     naFila: {
