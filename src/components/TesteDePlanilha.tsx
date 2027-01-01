@@ -215,7 +215,7 @@ function Resultado({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <KpiCard rotulo="Total lido" valor={formatarMoeda(r.totalValor)} nota="confere com a sua planilha?" />
+        <KpiCard rotulo="Total lido" valor={r.totalValor} moeda nota="confere com a sua planilha?" />
         <KpiCard rotulo="Títulos lidos" valor={r.lidos.length} nota={`de ${plural(r.totalLinhas, 'linha', 'linhas')}`} />
         <KpiCard
           rotulo="Não lidas"

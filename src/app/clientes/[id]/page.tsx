@@ -222,16 +222,17 @@ export default async function ClienteHistoricoPage({ params }: PageProps) {
         <KpiCard
           rotulo="Em aberto"
           icone={<IconeArquivo />}
-          valor={formatarMoeda(totalAberto)}
+          valor={totalAberto}
+          moeda
           tom={temVencido ? 'risco' : 'aberto'}
           zerado={totalAberto === 0}
           nota={naoPagos.length === 0 ? 'nada a cobrar' : plural(naoPagos.length, 'título', 'títulos')}
         />
-        {/* Número verde só quando houve dinheiro: "R$ 0,00" em verde lia como conquista. */}
         <KpiCard
           rotulo="Pago"
           icone={<IconePago />}
-          valor={formatarMoeda(totalPago)}
+          valor={totalPago}
+          moeda
           tom="marca"
           zerado={totalPago === 0}
           nota={pagos.length === 0 ? 'nenhum pagamento registrado' : plural(pagos.length, 'título', 'títulos')}

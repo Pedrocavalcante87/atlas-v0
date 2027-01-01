@@ -21,25 +21,21 @@
    =========================================================================== */
 
 @theme {
-  /* Onde a lista do dia ganha a coluna de painéis ao lado. Em rem, como os
-     outros do Tailwind: em px ele sairia da ordem e perderia para o xl. */
-  --breakpoint-largo: 100rem;
-
   /* --- Marca -------------------------------------------------------------
-     Verde profundo, dessaturado. Longe do verde-WhatsApp e do verde-neon:
-     em produto financeiro a cor precisa sustentar leitura longa e parecer
-     sóbria ao lado de números. */
-  --color-marca-50:  #f1f7f4;
-  --color-marca-100: #dcebe4;
-  --color-marca-200: #bbd8ca;
-  --color-marca-300: #8fbda8;
-  --color-marca-400: #5c9b81;
-  --color-marca-500: #3a7f64;
-  --color-marca-600: #2b6650;
-  --color-marca-700: #235242;
-  --color-marca-800: #1e4237;
-  --color-marca-900: #1a372f;
-  --color-marca-950: #0d1f1a;
+     Esmeralda (2027-01-01, terceira rodada do visual). O verde anterior era
+     quase cinza nos degraus claros, e a marca sumia na tela. Este tem cor do
+     50 ao 950, continua fundo no 700 (o do botão) e longe do verde-WhatsApp. */
+  --color-marca-50:  #edf8f3;
+  --color-marca-100: #d5f0e4;
+  --color-marca-200: #a9dfc8;
+  --color-marca-300: #71caa5;
+  --color-marca-400: #38ad81;
+  --color-marca-500: #129068;
+  --color-marca-600: #0b7655;
+  --color-marca-700: #0a5f46;
+  --color-marca-800: #0b4c39;
+  --color-marca-900: #0b3a2c;
+  --color-marca-950: #06251c;
 
   /* --- Neutros -----------------------------------------------------------
      Cinzas frios que terminam em AZUL-ESCURO, não em preto. É o que dá o tom
@@ -92,6 +88,8 @@
   --color-atencao-50:  #fef5ec;
   --color-atencao-100: #fce5cf;
   --color-atencao-200: #f5cfa8;
+  /* Só em gráfico, ao lado do 500: separa "vence hoje" de "1 a 7 dias". */
+  --color-atencao-300: #ebb27a;
   --color-atencao-500: #cc7a33;
   --color-atencao-600: #a65f22;
   --color-atencao-700: #84491a;
@@ -109,27 +107,22 @@
   --color-aberto-700: #28507c;
 
   /* --- Casca ------------------------------------------------------------
-     As duas superfícies escuras do produto: a barra de navegação e a faixa
-     que abre a lista do dia. Os tons `faixa-*` são a MESMA escala de urgência
-     de risco/atencao/breve, clareada para se ler sobre o verde escuro. Não
-     use num fundo claro: reprovam no contraste. */
-  --color-casca:          #0d1f1a;
-  --color-casca-ativa:    #235242;
-  --color-casca-texto:    #bbd8ca;
-  --color-faixa:          #1a372f;
-  --color-faixa-trilho:   #35564b;
-  --color-faixa-risco:    #e58f86;
-  --color-faixa-atencao:  #eda869;
-  --color-faixa-hoje:     #f5d3a6;
-  --color-faixa-a-vencer: #f1e9ae;
+     Os blocos escuros do produto: a barra de navegação, o cartão do progresso
+     do dia e a fila vazia. Um só por tela além da barra: é o que dá
+     profundidade a uma página de cartões brancos. */
+  --color-casca:          #08251c;
+  --color-casca-ativa:    #0f4a38;
+  --color-casca-texto:    #a9d9c4;
+  --color-faixa:          #0b3a2c;
+  --color-faixa-trilho:   #1f5745;
 
   /* --- Papéis de superfície ---------------------------------------------
      Nomeados pelo papel, não pela cor. */
-  --color-fundo:              #f4f6fa;
+  --color-fundo:              #f5f7f7;
   --color-superficie:         #ffffff;
-  --color-superficie-sutil:   #f8f9fb;
-  --color-superficie-afundada: #eff1f5;
-  --color-borda:              #e4e8ee;
+  --color-superficie-sutil:   #f9fafa;
+  --color-superficie-afundada: #eef2f1;
+  --color-borda:              #e3e9e7;
   --color-borda-forte:        #c5cdd9;
   --color-texto:              #16203a;
   --color-texto-suave:        #556174;
@@ -143,22 +136,29 @@
   --color-texto-fraco:        #647085;
   /* Fundo de cabeçalho de tabela e de linha sob o cursor. Separados dos
      demais porque mudam juntos e com frequência ao calibrar densidade. */
-  --color-cabecalho:          #f8f9fb;
-  --color-linha-hover:        #f4f6fa;
+  --color-cabecalho:          #f9fafa;
+  --color-linha-hover:        #f5f8f7;
 
   /* --- Raios -------------------------------------------------------------
      Por papel: sm = etiqueta, md = botão, campo e aviso, lg = painel,
-     cartão de indicador e faixa. */
+     cartão de indicador e bloco escuro. */
   --radius-xs: 3px;
   --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 14px;
+  --radius-md: 9px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
 
   /* --- Elevação ----------------------------------------------------------
-     Uma sombra só, quase imperceptível, reservada a coisas que flutuam de
-     verdade (menu, popover). Superfície comum separa por BORDA. */
-  --shadow-flutuante: 0 4px 16px -4px rgb(18 20 19 / 0.12), 0 1px 3px rgb(18 20 19 / 0.06);
+     Três alturas, em verde quase preto em vez de preto: sombra neutra sobre
+     fundo esverdeado parece sujeira.
+       painel     todo cartão parado: mal se vê, só descola do fundo
+       elevada    o cartão de indicador sob o cursor
+       flutuante  o que flutua de verdade (aviso, dica de gráfico)
+     Até 2027-01-01 só existia a última, e superfície comum se separava por
+     borda. A borda continua: sombra sozinha some em monitor ruim. */
+  --shadow-painel: 0 1px 2px rgb(6 37 28 / 0.04), 0 8px 24px -16px rgb(6 37 28 / 0.12);
+  --shadow-elevada: 0 2px 4px rgb(6 37 28 / 0.05), 0 16px 32px -16px rgb(6 37 28 / 0.20);
+  --shadow-flutuante: 0 4px 16px -4px rgb(6 37 28 / 0.14), 0 1px 3px rgb(6 37 28 / 0.08);
 
   /* Exceção pedida para a tela de entrada (2026-12-15): o cartão de login é
      o único bloco do produto com raio de 16px e sombra. Ele está sozinho na
@@ -233,11 +233,15 @@
   --text-abertura--letter-spacing: -0.025em;
 
   /* --- Movimento ---------------------------------------------------------
-     Dois: a entrada do aviso flutuante e a da tela de login (abaixo).
-     Curtos e sem "quique" — o aviso é um
-     registro financeiro sendo confirmado, não uma celebração. Quem usa
-     aplica com `motion-safe:`, para respeitar quem pediu menos movimento. */
-  --animate-entrar: entrar 160ms ease-out;
+     Três velocidades:
+       150 a 220 ms   resposta ao toque: botão, hover, filtro
+       240 a 320 ms   bloco que entra: página, linha expandida, aviso
+       900 e 1100 ms  gráfico se desenhando e número contando
+     Só transform, opacity e clip-path, que não refazem o layout. Nada se
+     repete sozinho, a não ser o indicador de carregamento. Quem pediu menos
+     movimento no sistema recebe a tela pronta: as classes de animação moram
+     em `prefers-reduced-motion: no-preference`, no fim deste arquivo. */
+  --animate-entrar: entrar 240ms cubic-bezier(0.22, 1, 0.36, 1);
   @keyframes entrar {
     from {
       opacity: 0;
@@ -287,7 +291,7 @@ body {
    Campo que desenha o próprio foco (borda + anel, como os do login) marca
    `data-foco-proprio` e sai desta regra: ela é CSS sem camada e vence
    qualquer utilitário do Tailwind, então `outline-none` não a desligaria. */
-:where(a, button, input, select, textarea):not([data-foco-proprio]):focus-visible {
+:where(a, button, input, select, textarea, [data-grafico]):not([data-foco-proprio]):focus-visible {
   outline: 2px solid var(--color-marca-500);
   outline-offset: 2px;
 }
@@ -295,4 +299,122 @@ body {
 /* Nas superfícies escuras o verde do foco some; lá o contorno é claro. */
 [data-escuro] :where(a, button):focus-visible {
   outline-color: var(--color-casca-texto);
+}
+
+/* ---------------------------------------------------------------------------
+   Números que contam (components/ui/AnimatedNumber.tsx)
+
+   O valor de verdade é texto na página desde o servidor; o contador é uma
+   camada por cima dele, que some no fim. Com o JavaScript a caminho o valor
+   espera até 600 ms, e aparece sozinho se ele não chegar: um número nunca
+   depende da animação para existir.
+   --------------------------------------------------------------------------- */
+.contador {
+  display: inline-grid;
+  white-space: nowrap;
+}
+.contador > * {
+  grid-area: 1 / 1;
+}
+.contador-quadro {
+  display: none;
+  user-select: none;
+  pointer-events: none;
+}
+.contador[data-contando] > .contador-quadro {
+  display: block;
+}
+/* Transparente, não escondido: segue ocupando a largura final, e continua
+   sendo o que o leitor de tela lê e o que se copia. */
+.contador[data-contando] > .contador-valor {
+  opacity: 0;
+}
+
+/* Valor grande que encolhe para caber no cartão em vez de ser cortado:
+   "R$ 1.274.192,00" não cabe em 160px no tamanho cheio. `--n` é o número de
+   caracteres, e cada um mede perto de 0,6 da altura da letra. */
+.cabe {
+  container-type: inline-size;
+}
+.cabe > * {
+  font-size: min(1em, calc(100cqi / (var(--n) * 0.6)));
+}
+
+/* ---------------------------------------------------------------------------
+   Gráficos e barras
+
+   A barra anda por `transform` dentro de um trilho que corta o excesso, e não
+   por largura ou altura: muda de valor sem refazer o layout, e a ponta
+   arredondada não deforma como deformaria com `scale`.
+   --------------------------------------------------------------------------- */
+.barra,
+.coluna {
+  transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .contador:not([data-contando], [data-contou]) > .contador-valor {
+    animation: aparecer 200ms 600ms both;
+  }
+  .desenhar {
+    animation: desenhar 900ms cubic-bezier(0.45, 0, 0.2, 1) backwards;
+  }
+  .coluna {
+    animation: crescer-coluna 900ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .barra {
+    animation: crescer-barra 900ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .aparecer-depois {
+    animation: aparecer 300ms 700ms backwards;
+  }
+  .pagina-entra {
+    animation: entrar 280ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .linha-entra {
+    animation: aparecer 220ms ease-out backwards;
+  }
+  .confirma {
+    animation: confirma 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* Gráfico ainda fora da tela espera parado (ui/useRevelar.ts). */
+  [data-espera] :is(.desenhar, .coluna, .barra, .aparecer-depois) {
+    animation-play-state: paused;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .barra,
+  .coluna {
+    transition: none;
+  }
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes desenhar {
+  from {
+    clip-path: inset(-8px 100% -8px -8px);
+  }
+  to {
+    clip-path: inset(-8px -8px -8px -8px);
+  }
+}
+@keyframes crescer-coluna {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes crescer-barra {
+  from {
+    transform: translateX(-101%);
+  }
+}
+@keyframes confirma {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
 }

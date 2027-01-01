@@ -17,8 +17,7 @@ export type TamanhoBotao = 'sm' | 'md' | 'lg' | 'xl';
 const VARIANTES: Record<VarianteBotao, string> = {
   // A borda interna clara (inset) dá ao botão sólido um relevo de 1px sem
   // sombra nenhuma — é o truque que mantém o botão com presença física num
-  // sistema que baniu elevação. O escurecimento no active substitui o
-  // deslocamento de 1px, que em tela densa lê como tremor.
+  // sistema que baniu elevação.
   primario:
     'bg-marca-700 text-white border border-marca-800 ' +
     'shadow-[inset_0_1px_0_0_rgb(255_255_255/0.12)] ' +
@@ -55,7 +54,9 @@ const BASE =
   // Tracking levemente fechado: em peso 600 e caixa baixa, o rótulo curto de
   // um botão abre demais e perde a leitura como bloco único.
   'tracking-[-0.006em] whitespace-nowrap ' +
-  'transition-colors duration-150 select-none cursor-pointer ' +
+  'transition-[background-color,border-color,color,transform] duration-150 ease-out select-none cursor-pointer ' +
+  // Afunda 2% enquanto apertado: a resposta ao toque vem antes da do servidor.
+  'motion-safe:active:scale-[0.98] ' +
   'disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed ' +
   // Carregando também desabilita, mas não pode parecer inativo: o botão
   // esmaecido lia como "não dá para clicar", não como "estou trabalhando".

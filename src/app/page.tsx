@@ -4,16 +4,22 @@ import { lerRecuperado, type Recuperado, JANELA_RECUPERACAO_DIAS } from '@/lib/r
 import { ler, lerPaginado, SupabaseIndisponivelError } from '@/lib/supabase-io';
 import { ultimoContatoPorCliente, foiHoje, rotuloContato } from '@/lib/contato';
 import { Titulo, Cliente } from '@/types';
+import { Suspense } from 'react';
 import FilaCobranca, { type ContatoDoCliente } from '@/components/FilaCobranca';
-import FaixaDoDia from '@/components/FaixaDoDia';
-import RecuperadoPorDia from '@/components/RecuperadoPorDia';
-import PaineisDaCarteira from '@/components/PaineisDaCarteira';
+import CobrarHoje from '@/components/CobrarHoje';
+import EvolucaoDaCarteira from '@/components/EvolucaoDaCarteira';
+import DistribuicaoDosVencimentos from '@/components/DistribuicaoDosVencimentos';
+import GraficoRecuperado from '@/components/GraficoRecuperado';
+import HistoricoDeCobrancas from '@/components/HistoricoDeCobrancas';
+import MaioresDevedores from '@/components/MaioresDevedores';
+import { FalhaDoGrafico, GraficoCarregando } from '@/components/graficos/Vazio';
+import Painel from '@/components/ui/Painel';
 import KpiCard from '@/components/ui/KpiCard';
 import Pagina from '@/components/ui/Pagina';
 import CabecalhoPagina from '@/components/ui/CabecalhoPagina';
 import Aviso from '@/components/ui/Aviso';
 import { estiloBotao } from '@/components/ui/Botao';
-import { formatarMoeda, comMaiuscula, dataLocalISO, formatarHora, instanteDoBanco, plural } from '@/lib/format';
+import { comMaiuscula, dataLocalISO, formatarHora, instanteDoBanco, plural } from '@/lib/format';
 import { fusoDaEmpresa } from '@/lib/fuso';
 import { resumirCarteira } from '@/lib/carteira';
 import { resumirDia } from '@/lib/resumo-do-dia';
@@ -211,6 +217,7 @@ export default async function HomePage() {
   ];
 
   const resumo = resumirDia(priorizados, titulosComClientes);
+  const carteira = resumirCarteira(titulosComClientes);
   const [importacoes, registros] = await atividade;
 
   // Último contato calculado AQUI, no servidor, e entregue pronto: o rótulo
@@ -258,55 +265,59 @@ export default async function HomePage() {
         }
       />
 
-      {/* No celular a fila vem logo depois da faixa, e os indicadores descem:
-          a faixa já disse quanto há para cobrar, e quem abre no celular quer
-          a lista. `contents` desfaz a coluna para a ordem valer. */}
-      <div className="flex flex-col gap-5">
+      {/* Abertura, indicadores, gráficos, lista, apoio. No celular a lista sobe
+          para logo depois da abertura: quem abre no celular vai cobrar, e os
+          gráficos somariam três telas antes dela. */}
+      <div className="flex flex-col gap-4">
         {filaVazia ? (
           <FilaVazia emAberto={resumo.emAberto.quantidade} />
         ) : (
-          <FaixaDoDia resumo={resumo} contatadosHoje={contatadosHoje} />
+          <CobrarHoje resumo={resumo} contatadosHoje={contatadosHoje} />
         )}
 
         {/* Indicadores, sempre — inclusive com a fila vazia: zero aqui é um
             zero LIDO do banco, e "nada vence hoje, R$ X em aberto" é
             informação. Leitura que falhou nunca chega a este ponto (ver o
-            catch acima). Dinheiro ocupa a largura toda no celular: em meia
-            coluna o valor era cortado, "R$ 10.56…". */}
+            catch acima). Os três primeiros somem no celular porque a abertura
+            já diz os mesmos valores. */}
         <section
           aria-label="Indicadores"
-          className="max-sm:order-2 grid grid-cols-1 sm:grid-cols-6 xl:grid-cols-5 gap-3"
+          className="max-sm:order-2 grid grid-cols-1 sm:grid-cols-6 xl:grid-cols-5 gap-4"
         >
           <KpiCard
             rotulo="Vencidos"
-            valor={resumo.vencidos.quantidade}
+            valor={resumo.vencidos.valor}
+            moeda
             tom="risco"
             zerado={resumo.vencidos.quantidade === 0}
             icone={<IconeAlerta />}
-            nota={`${formatarMoeda(resumo.vencidos.valor)} em atraso`}
+            nota={plural(resumo.vencidos.quantidade, 'título em atraso', 'títulos em atraso')}
             className="max-sm:hidden sm:col-span-2 xl:col-span-1"
           />
           <KpiCard
             rotulo="Vencem hoje"
-            valor={resumo.vencemHoje.quantidade}
+            valor={resumo.vencemHoje.valor}
+            moeda
             tom="atencao"
             zerado={resumo.vencemHoje.quantidade === 0}
             icone={<IconePromessa />}
-            nota={formatarMoeda(resumo.vencemHoje.valor)}
+            nota={plural(resumo.vencemHoje.quantidade, 'título', 'títulos')}
             className="max-sm:hidden sm:col-span-2 xl:col-span-1"
           />
           <KpiCard
             rotulo="A vencer"
-            valor={resumo.aVencer.quantidade}
+            valor={resumo.aVencer.valor}
+            moeda
             tom="breve"
             zerado={resumo.aVencer.quantidade === 0}
             icone={<IconeRelogio />}
-            nota={`${formatarMoeda(resumo.aVencer.valor)}, até 3 dias`}
+            nota={`${plural(resumo.aVencer.quantidade, 'título', 'títulos')}, até 3 dias`}
             className="max-sm:hidden sm:col-span-2 xl:col-span-1"
           />
           <KpiCard
             rotulo="Em aberto"
-            valor={formatarMoeda(resumo.emAberto.valor)}
+            valor={resumo.emAberto.valor}
+            moeda
             tom="aberto"
             zerado={resumo.emAberto.valor === 0}
             icone={<IconeArquivo />}
@@ -317,7 +328,8 @@ export default async function HomePage() {
               seria uma afirmação falsa sobre dinheiro. */}
           <KpiCard
             rotulo="Recuperado"
-            valor={recuperado === null ? '—' : formatarMoeda(recuperado.total)}
+            valor={recuperado?.total ?? '—'}
+            moeda
             tom={recuperado === null ? 'neutro' : 'marca'}
             zerado={!recuperado?.total}
             icone={<IconePago />}
@@ -330,28 +342,46 @@ export default async function HomePage() {
           />
         </section>
 
-        {/* Lado a lado só a partir de 1600px (`largo`): antes disso a coluna
-            da direita espremeria os botões de cobrança da tabela. */}
-        <div className="max-sm:contents largo:flex largo:items-start gap-5 sm:space-y-5 largo:space-y-0">
-          {!filaVazia && (
-            <div className="max-sm:order-1 flex-1 min-w-0">
-              <FilaCobranca grupos={fila} contatos={contatos} hoje={hojeISO} />
-            </div>
-          )}
-          <div
-            className={`max-sm:order-3 grid gap-5 items-start md:grid-cols-2 xl:grid-cols-3 ${
-              filaVazia ? 'flex-1' : 'largo:grid-cols-1 largo:w-80 shrink-0'
-            }`}
+        <section aria-label="Gráficos" className="max-sm:order-3 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <Painel
+            id="evolucao"
+            titulo="Evolução da carteira"
+            grafico
+            complemento="Saldo no fim de cada dia"
+            className="md:max-xl:col-span-2"
           >
-            <PaineisDaCarteira carteira={resumirCarteira(titulosComClientes)} />
-            {/* Sozinho na segunda linha em telas médias: ocupa as duas colunas. */}
-            <div className="md:max-xl:col-span-2 empty:hidden">
-              <RecuperadoPorDia recuperado={recuperado} />
-            </div>
-          </div>
-        </div>
+            <Suspense fallback={<GraficoCarregando />}>
+              <EvolucaoDaCarteira
+                naoPagos={titulosComClientes}
+                agora={agora}
+              />
+            </Suspense>
+          </Painel>
+          <Painel id="vencimentos" titulo="Distribuição dos títulos" grafico complemento="Em aberto, por dias até o vencimento ou desde ele">
+            <DistribuicaoDosVencimentos porVencimento={carteira.porVencimento} />
+          </Painel>
+          <Painel id="recuperacao" titulo="Recuperação" grafico complemento="Marcados como pagos, por dia">
+            {recuperado ? (
+              <GraficoRecuperado porDia={recuperado.porDia} />
+            ) : (
+              <FalhaDoGrafico oQue="os pagamentos" />
+            )}
+          </Painel>
+        </section>
 
-        <div className="max-sm:order-4 grid gap-5 items-start lg:grid-cols-2">
+        {!filaVazia && (
+          <div id="fila" className="max-sm:order-1 min-w-0 scroll-mt-4 max-lg:scroll-mt-19">
+            <FilaCobranca grupos={fila} contatos={contatos} hoje={hojeISO} />
+          </div>
+        )}
+
+        <div className="max-sm:order-4 grid gap-4 lg:grid-cols-2">
+          <Painel id="cobrancas" titulo="Histórico de cobranças" grafico complemento="Clientes cobrados por dia, últimos 30 dias">
+            <Suspense fallback={<GraficoCarregando />}>
+              <HistoricoDeCobrancas agora={agora} />
+            </Suspense>
+          </Painel>
+          <MaioresDevedores carteira={carteira} />
           <AtividadeRecente importacoes={importacoes} registros={registros} />
         </div>
       </div>
@@ -366,7 +396,7 @@ export default async function HomePage() {
  * Não diz "tudo em dia": um título com promessa pode estar vencido e fora da
  * fila ao mesmo tempo, e "em dia" seria falso sobre ele.
  *
- * Ocupa o lugar da faixa do dia, no mesmo verde escuro: é a primeira tela de
+ * Ocupa o lugar da abertura, no verde escuro do cartão de progresso: é a primeira tela de
  * quem acabou de entrar. Sem ilustração nem emoji — o ícone vem do conjunto do
  * sistema (components/ui/Icone.tsx).
  */
@@ -376,7 +406,7 @@ function FilaVazia({ emAberto }: { emAberto: number }) {
     <section
       aria-labelledby="fila-vazia-titulo"
       data-escuro
-      className="flex flex-col sm:flex-row sm:items-center gap-5 bg-faixa text-white rounded-lg p-5 sm:px-8 sm:py-7"
+      className="flex flex-col sm:flex-row sm:items-center gap-5 bg-faixa text-white rounded-lg shadow-painel p-5 sm:px-8 sm:py-7"
     >
       <div className="flex items-start sm:items-center gap-4 min-w-0 flex-1">
         <span

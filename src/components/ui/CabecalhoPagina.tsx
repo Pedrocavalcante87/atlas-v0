@@ -20,7 +20,7 @@ interface Props {
   descricao?: ReactNode;
   voltar?: { href: string; rotulo: string };
   acoes?: ReactNode;
-  /** Com ícone, o topo vira uma faixa clara: para a tela de UMA tarefa (importar). */
+  /** Com ícone, o topo vira um cartão: para a tela de UMA tarefa (importar). */
   icone?: ReactNode;
   /** Desenho à direita da faixa. Só com `icone`, e só a partir de telas médias. */
   ilustracao?: ReactNode;
@@ -29,7 +29,7 @@ interface Props {
 export default function CabecalhoPagina({ titulo, descricao, voltar, acoes, icone, ilustracao }: Props) {
   if (icone) {
     return (
-      <header className="mb-5 flex items-center gap-4 sm:gap-5 rounded-lg border border-marca-200 bg-marca-50 px-4 sm:px-6 py-4 sm:py-5 overflow-hidden">
+      <header className="mb-5 flex items-center gap-4 sm:gap-5 rounded-lg border border-borda bg-superficie shadow-painel px-4 sm:px-6 py-4 sm:py-5 overflow-hidden">
         <Placa tom="marca" tamanho="lg">
           {icone}
         </Placa>

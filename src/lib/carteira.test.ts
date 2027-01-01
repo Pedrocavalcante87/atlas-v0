@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { faixaDeIdade, resumirCarteira } from './carteira';
+import { faixaDeVencimento, resumirCarteira } from './carteira';
 import { resumirDia } from './resumo-do-dia';
 
 beforeEach(() => {
@@ -15,18 +15,22 @@ const t = (cliente_id: string, valor: number, data_vencimento: string) => ({
   clientes: { nome: cliente_id.toUpperCase() },
 });
 
-describe('faixaDeIdade', () => {
+describe('faixaDeVencimento', () => {
   it.each([
-    [-5, 'no-prazo'],
-    [0, 'no-prazo'],
-    [1, 'ate-7'],
-    [7, 'ate-7'],
-    [8, 'ate-30'],
-    [30, 'ate-30'],
-    [31, 'ate-60'],
-    [60, 'ate-60'],
-    [61, 'mais-de-60'],
-  ])('%i dias → %s', (dias, faixa) => expect(faixaDeIdade(dias)).toBe(faixa));
+    [-31, 'vence-mais-de-30'],
+    [-30, 'vence-30'],
+    [-8, 'vence-30'],
+    [-7, 'vence-7'],
+    [-1, 'vence-7'],
+    [0, 'hoje'],
+    [1, 'vencido-7'],
+    [7, 'vencido-7'],
+    [8, 'vencido-30'],
+    [30, 'vencido-30'],
+    [31, 'vencido-60'],
+    [60, 'vencido-60'],
+    [61, 'vencido-mais-de-60'],
+  ])('%i dias → %s', (dias, faixa) => expect(faixaDeVencimento(dias)).toBe(faixa));
 });
 
 describe('resumirCarteira', () => {
@@ -39,9 +43,9 @@ describe('resumirCarteira', () => {
   ];
 
   it('as faixas somam o mesmo "em aberto" do indicador', () => {
-    const { porIdade } = resumirCarteira(titulos);
-    expect(porIdade.map((p) => p.quantidade)).toEqual([2, 1, 1, 0, 1]);
-    const soma = porIdade.reduce((s, p) => s + p.valor, 0);
+    const { porVencimento } = resumirCarteira(titulos);
+    expect(porVencimento.map((p) => p.quantidade)).toEqual([1, 0, 1, 1, 1, 0, 0, 1]);
+    const soma = porVencimento.reduce((s, p) => s + p.valor, 0);
     expect(soma).toBeCloseTo(resumirDia([], titulos).emAberto.valor, 2);
   });
 
@@ -56,10 +60,10 @@ describe('resumirCarteira', () => {
     expect(resumirCarteira(titulos).maioresDevedores[3]).toMatchObject({ quantidade: 2, valor: 0.3 });
   });
 
-  it('sem título em aberto: cinco faixas zeradas e ninguém devendo', () => {
+  it('sem título em aberto: oito faixas zeradas e ninguém devendo', () => {
     const vazia = resumirCarteira([]);
-    expect(vazia.porIdade).toHaveLength(5);
-    expect(vazia.porIdade.every((p) => p.valor === 0)).toBe(true);
+    expect(vazia.porVencimento).toHaveLength(8);
+    expect(vazia.porVencimento.every((p) => p.valor === 0)).toBe(true);
     expect(vazia.maioresDevedores).toEqual([]);
   });
 });

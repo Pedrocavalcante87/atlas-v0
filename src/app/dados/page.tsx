@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useId, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
-import { formatarHora, formatarMoeda, plural } from '@/lib/format';
+import { formatarHora, plural } from '@/lib/format';
 import { chamarApi, mensagemDeFalha, type FalhaDeResposta } from '@/lib/resposta-http';
 import Pagina from '@/components/ui/Pagina';
 import CabecalhoPagina from '@/components/ui/CabecalhoPagina';
@@ -238,7 +238,7 @@ export default function DadosPage() {
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" role="status">
                 <span className="sr-only">Carregando os números…</span>
                 {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="bg-superficie border border-borda rounded-lg px-4 py-3.5 motion-safe:animate-pulse">
+                  <div key={i} className="bg-superficie border border-borda rounded-lg shadow-painel px-4 py-4 motion-safe:animate-pulse">
                     <div className="h-3 bg-superficie-afundada rounded-sm w-2/3 mb-2.5" />
                     <div className="h-6 bg-superficie-afundada rounded-sm w-1/2" />
                   </div>
@@ -247,9 +247,9 @@ export default function DadosPage() {
             ) : stats ? (
               <>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <KpiCard sobrio tom="marca" rotulo="Clientes" icone={<IconePessoas />} valor={stats.clientes} nota="cadastrados" />
-                  <KpiCard sobrio tom="aberto" rotulo="Títulos em aberto" icone={<IconeArquivo />} valor={stats.titulosAbertos} nota="inclui promessa e sem resposta" />
-                  <KpiCard sobrio tom="marca" rotulo="Títulos pagos" icone={<IconePago />} valor={stats.titulosConcluidos} nota="único estado que encerra um título" />
+                  <KpiCard tom="marca" rotulo="Clientes" icone={<IconePessoas />} valor={stats.clientes} nota="cadastrados" />
+                  <KpiCard tom="aberto" rotulo="Títulos em aberto" icone={<IconeArquivo />} valor={stats.titulosAbertos} nota="inclui promessa e sem resposta" />
+                  <KpiCard tom="marca" rotulo="Títulos pagos" icone={<IconePago />} valor={stats.titulosConcluidos} nota="único estado que encerra um título" />
                   <KpiCard rotulo="Total de títulos" icone={<IconeDados />} valor={stats.titulos} nota="abertos e pagos" />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -257,7 +257,8 @@ export default function DadosPage() {
                   <KpiCard
                     rotulo="Valor vencido"
                     icone={<IconeAlerta />}
-                    valor={formatarMoeda(stats.valorVencido)}
+                    valor={stats.valorVencido}
+                    moeda
                     tom="risco"
                     zerado={stats.valorVencido === 0}
                     nota="só o que já venceu, igual à lista do dia"
@@ -267,7 +268,8 @@ export default function DadosPage() {
                     icone={<IconeCamadas />}
                     tom="aberto"
                     zerado={stats.valorAberto === 0}
-                    valor={formatarMoeda(stats.valorAberto)}
+                    valor={stats.valorAberto}
+                    moeda
                     nota="inclui o que ainda vai vencer"
                   />
                   {/* "—" e não R$ 0,00 quando a apuração falha: zero seria uma
@@ -275,7 +277,8 @@ export default function DadosPage() {
                   <KpiCard
                     rotulo="Recuperado"
                     icone={<IconePago />}
-                    valor={stats.valorRecuperado === null ? '—' : formatarMoeda(stats.valorRecuperado)}
+                    valor={stats.valorRecuperado ?? '—'}
+                    moeda
                     tom={stats.valorRecuperado === null ? 'neutro' : 'marca'}
                     zerado={!stats.valorRecuperado}
                     nota={

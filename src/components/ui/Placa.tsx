@@ -3,17 +3,17 @@ import type { ReactNode } from 'react';
 // ---------------------------------------------------------------------------
 // Ícone sobre um quadrado tingido: o que dá cor a um cartão ou a uma linha sem
 // pintar o bloco inteiro. É enfeite para quem enxerga; o texto ao lado diz o
-// mesmo, por isso `aria-hidden`.
+// mesmo, por isso `aria-hidden`. Dentro de um `group` ela acende com o cursor.
 // ---------------------------------------------------------------------------
 
 export type TomPlaca = 'risco' | 'atencao' | 'breve' | 'aberto' | 'marca' | 'neutro';
 
 const TONS: Record<TomPlaca, string> = {
-  risco: 'bg-risco-100 text-risco-700',
-  atencao: 'bg-atencao-100 text-atencao-700',
-  breve: 'bg-breve-100 text-breve-700',
-  aberto: 'bg-aberto-100 text-aberto-700',
-  marca: 'bg-marca-100 text-marca-700',
+  risco: 'bg-risco-50 text-risco-700 group-hover:bg-risco-100',
+  atencao: 'bg-atencao-50 text-atencao-700 group-hover:bg-atencao-100',
+  breve: 'bg-breve-50 text-breve-700 group-hover:bg-breve-100',
+  aberto: 'bg-aberto-50 text-aberto-700 group-hover:bg-aberto-100',
+  marca: 'bg-marca-50 text-marca-700 group-hover:bg-marca-100',
   neutro: 'bg-superficie-afundada text-tinta-700',
 };
 
@@ -29,7 +29,7 @@ export default function Placa({
   children: ReactNode;
 }) {
   return (
-    <span aria-hidden className={`grid place-items-center shrink-0 ${TAMANHOS[tamanho]} ${TONS[tom]}`}>
+    <span aria-hidden className={`grid place-items-center shrink-0 transition-colors duration-220 ${TAMANHOS[tamanho]} ${TONS[tom]}`}>
       {children}
     </span>
   );
