@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 502 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 526 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 502 casos, todos em src/lib/
+npm run test    # vitest — 526 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 502 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 526 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
 nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
@@ -252,7 +252,8 @@ lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é J
 (último contato por cliente, o rótulo "hoje às 10:32" e o de retorno à fila), `linha-do-tempo.ts`
 (de onde veio cada título: lote, mapeamento, leitura, linha original, envios, cálculo de hoje e o que o Atlas não registrou)
 `fotografia.ts` (o que o clique em "Enviar" grava: destino, cálculo do momento, versão da regra)
-e `resumo-do-dia.ts` (os números do topo da lista do dia: vencidos, vencem hoje, a vencer, em aberto).
+`resumo-do-dia.ts` (os números do topo da lista do dia: vencidos, vencem hoje, a vencer, em aberto)
+e `carteira.ts` (em aberto por atraso e por cliente, com as partes somando o total).
 
 `ensaio.ts` (planilha lida e priorizada sem banco, resumo sem dado de cliente).
 
@@ -282,7 +283,9 @@ src/
 ├── components/       # componentes de UI ('use client' onde há interação)
 │   ├── ui/             # primitivas: Pagina, CabecalhoPagina, Painel, Aviso, KpiCard, Badge,
 │   │                   #   Botao (+ estiloBotao), BotaoIcone, Icone
-│   ├── FilaCobranca.tsx  # a fila do dia como tabela
+│   ├── FaixaDoDia.tsx    # a faixa escura: quanto cobrar hoje e progresso do dia
+│   ├── FilaCobranca.tsx  # a fila do dia como tabela, com filtro e busca por cliente
+│   ├── PaineisDaCarteira.tsx, RecuperadoPorDia.tsx, AtividadeRecente.tsx # painéis da home
 │   ├── ClienteLinha.tsx  # uma linha = um cliente; expande para os títulos
 │   ├── Avisos.tsx      # avisos flutuantes (provedor no layout, `useAvisos`)
 │   └── Marca.tsx       # símbolo + wordmark
@@ -299,7 +302,8 @@ src/
 │   ├── contato.ts      # exibição pura: último contato por cliente e "hoje às 10:32"
 │   ├── linha-do-tempo.ts # domínio puro: "de onde veio isto" de um título, com fontes e lacunas
 │   ├── fotografia.ts   # domínio puro: o que o envio grava (destino, cálculo, REGRA_VERSAO) + link wa.me
-│   ├── resumo-do-dia.ts # domínio puro: os números do cabeçalho e dos cards da lista do dia
+│   ├── resumo-do-dia.ts # domínio puro: os números da FILA de hoje (faixa e cards)
+│   ├── carteira.ts     # domínio puro: tudo o que está em aberto, por atraso e por cliente
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
 │   ├── lote-importacao.ts # domínio puro do lote: id, prazo da prévia, por que não dá para confirmar
 │   ├── mapeamento.ts   # domínio puro: qual coluna é qual, memória por cabeçalho, fusão por telefone
@@ -374,25 +378,40 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
 - **Verde é a marca E significa "pago" — não é colisão.** O Atlas existe para recuperar dinheiro,
   então marca e sucesso são a mesma ideia; o contexto desambigua (badge verde = pago, botão verde
   = ação primária). Não crie um segundo verde para "resolver" isso.
-- **Forma: raios curtos (2–8px), separação por borda de 1px, sem sombra.** Há uma sombra só
-  (`shadow-flutuante`), reservada ao que flutua de verdade. Cartão de 16px arredondado com sombra
-  lê como app de consumo; este produto mostra dinheiro devido.
+- **Forma: painel com raio de 12px (`rounded-lg`), botão e campo com 8px (`rounded-md`), borda de
+  1px, sem sombra.** Há uma sombra só (`shadow-flutuante`), reservada ao que flutua de verdade.
+  Até 2027-01-01 os raios iam de 2 a 8px; o usuário achou a interface simples demais para vender e
+  aprovou a direção atual (PLANEJAMENTO.md §14). A sombra continuou fora: numa tela cheia de
+  painéis ela vira ruído.
+- **A casca é verde-escura** (`casca`): barra lateral a partir de `lg`, barra no topo abaixo disso. A
+  faixa do dia (`faixa`) é o único bloco escuro dentro da página. Bloco escuro leva `data-escuro`,
+  que clareia o contorno de foco. Os tons `faixa-*` são a mesma escala de urgência, clareada para
+  ler sobre o verde.
+- **Fundo tingido só nos cards Vencidos e Recuperado** (e nos equivalentes de Dados e do cliente), e
+  só quando há valor. Tingir todos apagaria a diferença entre eles.
+- **Painel da home só mostra número que existe no banco.** A imagem de referência tinha meta do dia,
+  variação contra ontem e rosca; nada disso tem dado por trás. Barra sempre com o valor ao lado. As
+  partes de um painel somam o total que ele divide, com teste (`carteira.ts`, `resumo-do-dia.ts`,
+  `recuperadoPorDia`).
   **Exceção única: o cartão do login** (`rounded-cartao` + `shadow-cartao`, pedido em 2026-12-15),
   que está sozinho na tela, sem dado ao lado. Não reaproveite esses dois tokens dentro do painel.
 - **Tamanho de texto vem da escala, nunca de `text-[Npx]`.** Os degraus são nomeados por papel —
   `text-micro`, `text-legenda`, `text-corpo`, `text-base`, `text-destaque`, `text-titulo`,
-  `text-cifra` (mais `text-subtitulo` e `text-abertura`, só no login) — e cada um já traz altura de linha e espacejamento. Escrever `text-[13px]` de novo
+  `text-pagina` (o `h1`), `text-cifra`, `text-manchete` e `text-manchete-larga` (o valor da faixa do dia)
+  (mais `text-subtitulo` e `text-abertura`, só no login) — e cada um já traz altura de linha e espacejamento. Escrever `text-[13px]` de novo
   desfaz o sistema em silêncio: funciona na tela e some da escala. (A primeira versão do sistema
   fez exatamente isso; foi corrigido.) `text-xs`/`text-sm`/`text-lg`/`text-xl` do Tailwind também
   saíram do código.
-- **Duas famílias, com papéis fixos:** Inter para texto e ações; **IBM Plex Mono para dinheiro e
-  identificadores** (telefone, documento), via classe `.numero`. Não use a mono como enfeite em
-  texto corrido — o contraste só significa alguma coisa enquanto ela marcar "isto é um número".
-- **Todo número de dinheiro leva a classe `.numero`** — ela aplica a mono e `tabular-nums`. Sem
+- **Uma família: Inter.** Dinheiro também, com `tabular-nums`. Até 2027-01-01 dinheiro e telefone
+  usavam IBM Plex Mono; saiu na direção visual aprovada. `font-mono` (a do sistema) ficou só para
+  texto técnico.
+- **Todo número de dinheiro leva a classe `.numero`** — ela aplica `tabular-nums`. Sem
   largura de dígito fixa a coluna de valores muda de largura a cada render e fica impossível
   comparar de relance, que é a tarefa do usuário na lista do dia.
 - **Botão e etiqueta vêm de `components/ui/`**, com variante por PAPEL (`primario`, `secundario`,
-  `sutil`, `perigo`), não por cor. Só um `primario` por bloco. `Link` do Next com cara de botão usa
+  `sutil`, `perigo`), não por cor. Só um `primario` por bloco; na fila, um
+  por cliente ("Cobrar"), que vira `secundario` ("Reenviar") depois do contato do dia: o que sobra em
+  verde cheio é o que falta fazer. `Link` do Next com cara de botão usa
   `estiloBotao(variante, tamanho)` — não copie a lista de classes. Botão que espera o servidor usa
   `carregando`, não esmaece.
 - **Toda tela depois do login é `Pagina` + `CabecalhoPagina`** (o único `h1`), com `Painel` para
@@ -415,6 +434,8 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
 - **Hora de coluna `timestamp` passa por `instanteDoBanco`** (`lib/format.ts`). `data_envio` e
   `criado_em` não têm fuso e vêm sem `Z`; `new Date()` direto as lê como hora local e adianta três
   horas (medido, ver §Descobertas empíricas).
+- **Filtro e busca da fila só escondem.** A ordem é a do domínio, a tela abre sempre em "Todos", e a
+  linha escondida continua montada (`visivel`) para não perder o erro de um envio em curso.
 - **Celular não rola na horizontal.** Tabela que não cabe esconde colunas secundárias e desce
   valor e prazo para baixo do nome; ação principal (WhatsApp) sempre visível. Dinheiro não
   divide largura com outro card no celular — cortado ("R$ 10.56…") não serve.
