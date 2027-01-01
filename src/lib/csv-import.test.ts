@@ -255,6 +255,53 @@ describe('validarTelefone', () => {
     expect(validarTelefone('(11) 88765-4321').ok).toBe(false);
   });
 
+  it('dois números na célula: usa o primeiro celular completo e avisa que escolheu', () => {
+    const celular = { ok: true, telefone: '5511987654321', escolhidoEntreVarios: true };
+    for (const raw of [
+      '(11) 98765-4321 / (11) 3322-1100',
+      '(11) 3322-1100 / (11) 98765-4321',
+      '(11) 98765-4321/(21) 99876-5432',
+      '11987654321;1133221100',
+      '11 98765-4321 ou 11 3322-1100',
+      '(11) 98765-4321 e (11) 3322-1100',
+      '(11) 98765-4321 (11) 3322-1100',
+      '+55 11 98765-4321 +55 11 3322-1100',
+      '11 98765-4321 - 11 3322-1100',
+      '(11) 98765 - 4321 / (11) 3322 - 1100',
+      '(11) 98765-4321\n(11) 3322-1100',
+      '(11) 98765-4321 / 4322',
+    ]) {
+      expect(validarTelefone(raw), raw).toEqual(celular);
+    }
+  });
+
+  it('dois números sem celular completo: usa o fixo, sem completar o DDD do outro', () => {
+    expect(validarTelefone('(11) 3322-1100 / 98765-4321')).toEqual({
+      ok: true,
+      telefone: '551133221100',
+      escolhidoEntreVarios: true,
+    });
+  });
+
+  it('o mesmo número duas vezes não é escolha', () => {
+    expect(validarTelefone('(11) 98765-4321 / 11987654321')).toEqual({ ok: true, telefone: '5511987654321' });
+  });
+
+  it('nunca junta pedaços de números diferentes', () => {
+    // Juntos, os 11 dígitos teriam a forma de um celular do DDD 99.
+    for (const raw of ['99912-3456/78', '3322-1100 / 98765-4321', '99912-3456 ou 78']) {
+      const r = validarTelefone(raw);
+      expect(r.ok, raw).toBe(false);
+      if (!r.ok) expect(r.motivo).toMatch(/^Mais de um telefone e nenhum completo — "/);
+    }
+  });
+
+  it('separador dentro de um número só continua sendo um número só', () => {
+    for (const raw of ['11/98765-4321', '(11) 98765 - 4321', '+55 (11) 98765 - 4321', '+55 (11) 98765-4321', '(11) 98765-4321 / João']) {
+      expect(validarTelefone(raw), raw).toEqual({ ok: true, telefone: '5511987654321' });
+    }
+  });
+
   it('recusa texto sem dígitos', () => {
     const r = validarTelefone('sem telefone');
     expect(r.ok).toBe(false);

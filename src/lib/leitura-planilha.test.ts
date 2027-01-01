@@ -89,7 +89,7 @@ describe('os 63 arquivos da medição de 2026-12-31', () => {
         "DDD com zero (011) e celular .0": "leu 0 de 2",
         "DDD em coluna separada": "leu 0 de 2",
         "Data com hora (25/10/2026 00:00:00)": "leu 0 de 2",
-        "Dois telefones na mesma célula": "leu 1 de 2",
+        "Dois telefones na mesma célula": "leu 2 de 2",
         "Dois títulos reais iguais (NF diferentes)": "leu 3 de 3",
         "Duas colunas chamadas "Valor" (título e em aberto)": "pergunta valor",
         "Débito/crédito com letra (150,00 D / 80,00 C)": "leu 0 de 1",

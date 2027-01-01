@@ -3,13 +3,15 @@
 import { useState, useRef, type DragEvent } from 'react';
 import Link from 'next/link';
 import { formatarMoeda as moeda, formatarData, formatarTelefone, plural } from '@/lib/format';
+import { excessoDeTamanho, LIMITE_DE_LINHAS, MAX_MB } from '@/lib/limites-da-importacao';
 import { chamarApi, mensagemDeFalha, type FalhaDeResposta } from '@/lib/resposta-http';
 import Pagina from '@/components/ui/Pagina';
 import CabecalhoPagina from '@/components/ui/CabecalhoPagina';
 import Painel from '@/components/ui/Painel';
 import PerguntasDaPrevia from '@/components/PerguntasDaPrevia';
+import TelefonesEscolhidos from '@/components/TelefonesEscolhidos';
 import FormMapeamento, { type PedidoDeMapeamento } from '@/components/FormMapeamento';
-import type { PerguntaDeSituacao, Respostas } from '@/lib/leitura-planilha';
+import type { PerguntaDeSituacao, Respostas, TelefoneEscolhido } from '@/lib/leitura-planilha';
 import Aviso from '@/components/ui/Aviso';
 import KpiCard from '@/components/ui/KpiCard';
 import Badge from '@/components/ui/Badge';
@@ -109,6 +111,8 @@ interface PreviewResult {
   amostras: Record<string, string[]>;
   /** Telefones que juntam nomes diferentes num cliente só (PLANEJAMENTO.md §12.4). */
   fusoes: FusaoPorTelefone[];
+  /** Células com mais de um telefone, e qual foi usado. */
+  telefonesEscolhidos: TelefoneEscolhido[];
 }
 
 /** O arquivo admite mais de uma leitura e só a pessoa sabe qual vale. Nada foi gravado. */
@@ -245,7 +249,8 @@ export default function UploadPage() {
     setError('');
     setSessaoExpirada(false);
 
-    const problema = problemaNoTipo(selectedFile);
+    // O tamanho é conferido aqui porque acima dele o envio pode nem chegar à rota.
+    const problema = problemaNoTipo(selectedFile) ?? excessoDeTamanho(selectedFile.size);
     if (problema) {
       setFile(null);
       setPreview(null);
@@ -466,7 +471,7 @@ export default function UploadPage() {
                   <p className="mt-1 text-corpo text-texto-suave">ou clique para escolher no seu computador</p>
                   <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-marca-100 px-3 py-1.5 text-legenda font-normal text-marca-800">
                     <IconeArquivo className="w-3.5 h-3.5" />
-                    Arquivo .csv
+                    Arquivo .csv, até {LIMITE_DE_LINHAS} e {MAX_MB} MB
                   </p>
                 </div>
               )}
@@ -651,6 +656,8 @@ function Previa({
       )}
 
       {result.comOutraNota.length > 0 && <AvisoDeOutraNota linhas={result.comOutraNota} />}
+
+      <TelefonesEscolhidos itens={result.telefonesEscolhidos} />
 
       {result.fusoes.length > 0 && <AvisoDeFusao fusoes={result.fusoes} />}
 

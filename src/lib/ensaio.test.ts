@@ -72,6 +72,20 @@ describe('resumoDoEnsaio', () => {
     expect(texto).not.toMatch(/\d{4,}|\d,\d{2}|\d\/\d/);
   });
 
+  it('célula com dois telefones entra, mostra qual foi usado e não vaza no resumo', () => {
+    const r = rodar(
+      'Cliente;Telefone;Valor;Vencimento\nAna Segredo;(11) 3322-1100 / (11) 98765-4321;150,00;25/10/2026\n' +
+        'Ana Segredo;(11) 3322-1100 / (11) 98765-4321;80,00;26/10/2026\n',
+    );
+    expect(r.telefonesEscolhidos).toEqual([
+      { nome: 'Ana Segredo', celula: '(11) 3322-1100 / (11) 98765-4321', usado: '5511987654321', linhas: [2, 3] },
+    ]);
+    expect(r.lidos).toHaveLength(2);
+    const texto = resumoDoEnsaio({ tipo: 'pronto', resultado: r }, parecer);
+    expect(texto).toContain('mais de um telefone na célula: 1');
+    expect(texto).not.toMatch(/Segredo|3322/);
+  });
+
   // Quem mexer num motivo e puser a célula antes das aspas quebra aqui.
   it('nenhum motivo das planilhas bagunçadas leva a célula junto', () => {
     for (const c of CASOS) {

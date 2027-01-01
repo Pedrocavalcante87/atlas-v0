@@ -74,6 +74,14 @@ export interface LinhaIgnorada {
   valor: number | null;
 }
 
+/** Célula com mais de um telefone: qual o Atlas usou, e em que linhas. */
+export interface TelefoneEscolhido {
+  nome: string;
+  celula: string;
+  usado: string;
+  linhas: number[];
+}
+
 export interface PerguntaDeSituacao {
   chave: string;
   texto: string;
@@ -101,6 +109,8 @@ export type Interpretacao =
       origem: OrigemDoMapeamento;
       linhas: LinhaImportacao[];
       ignoradas: LinhaIgnorada[];
+      /** Só as linhas lidas; a mesma célula repetida conta uma vez. */
+      telefonesEscolhidos: TelefoneEscolhido[];
       /** Pagos, cancelados etc., agrupados pelo que a planilha dizia. */
       fora: { motivo: string; quantidade: number; valor: number }[];
       perfilValor: PerfilDeValor;
@@ -263,6 +273,7 @@ export function interpretar(
   const fora = new Map<string, { motivo: string; quantidade: number; valor: number }>();
   const perguntas = new Map<string, PerguntaDeSituacao & { linhas: LinhaIgnorada[] }>();
   const originais = new Map<number, CelulasOriginais>();
+  const telefonesEscolhidos = new Map<string, TelefoneEscolhido>();
   let dataAmbigua: string | null = null;
 
   for (const l of arquivo.linhas) {
@@ -359,6 +370,13 @@ export function interpretar(
     if (!perfilData.provada && !perfilData.informada) dataAmbigua ??= dependeDaOrdem(dataBruta) ? dataBruta : null;
 
     linhas.push(validada.linha);
+    if (telefone.escolhidoEntreVarios) {
+      const celula = cel(l, 'telefone');
+      // Pela célula, não pelo nome: "ANA LIMA" e "Ana Lima" são o mesmo cliente.
+      const t = telefonesEscolhidos.get(celula) ?? { nome, celula, usado: telefone.telefone, linhas: [] };
+      t.linhas.push(l.linha);
+      telefonesEscolhidos.set(celula, t);
+    }
     originais.set(l.linha, {
       ...(Object.fromEntries(CAMPOS.map((c) => [c, l.celulas[mapeamento[c]] ?? ''])) as Record<Campo, string>),
       ...(colunaDaNota ? { [CAMPO_NOTA]: l.celulas[colunaDaNota] ?? '' } : {}),
@@ -393,6 +411,7 @@ export function interpretar(
     origem,
     linhas,
     ignoradas,
+    telefonesEscolhidos: [...telefonesEscolhidos.values()],
     fora: [...fora.values()].sort((a, b) => b.quantidade - a.quantidade),
     perfilValor,
     perfilData,
