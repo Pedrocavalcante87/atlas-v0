@@ -115,8 +115,8 @@ export default function FormMapeamento({
               const amostra = coluna ? pedido.amostras[coluna] ?? [] : [];
               const id = `campo-${campo}`;
               return (
-                <div key={campo} className="px-4 py-3 grid gap-2 sm:grid-cols-[12rem_1fr] sm:items-start">
-                  <label htmlFor={id} className="text-corpo font-medium text-texto sm:pt-1.5">
+                <div key={campo} className="px-5 py-3 grid gap-2 sm:grid-cols-[12rem_1fr] sm:items-start">
+                  <label htmlFor={id} className="text-corpo font-normal text-texto sm:pt-1.5">
                     {ROTULOS[campo]}
                   </label>
                   <div>

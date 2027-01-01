@@ -191,7 +191,7 @@ export default function ImportacoesRecentes({
       }
     >
       {relatorio && (
-        <div className="px-4 pt-3">
+        <div className="px-5 pt-3">
           <Aviso tom="marca" papel="status" titulo={`Importação desfeita: ${relatorio.arquivo}`}>
             <p>
               Saíram da fila <Quantia s={relatorio.r.removidos} singular="título" pluralForma="títulos" />.
@@ -222,17 +222,17 @@ export default function ImportacoesRecentes({
       )}
 
       {falhaLista ? (
-        <div className="px-4 py-3">
+        <div className="px-5 py-3">
           <Aviso tom="risco" acao={<Botao tamanho="sm" onClick={carregar}>Tentar de novo</Botao>}>
             {falhaLista}
           </Aviso>
         </div>
       ) : lista === null ? (
-        <p className="px-4 py-3 text-corpo text-texto-suave" role="status">
+        <p className="px-5 py-3 text-corpo text-texto-suave" role="status">
           Carregando importações…
         </p>
       ) : lista.length === 0 ? (
-        <p className="px-4 py-3 text-corpo text-texto-suave">Nenhuma importação confirmada ainda.</p>
+        <p className="px-5 py-3 text-corpo text-texto-suave">Nenhuma importação confirmada ainda.</p>
       ) : (
         <ul className="divide-y divide-borda">
           {visiveis.map((imp) => {
@@ -240,14 +240,14 @@ export default function ImportacoesRecentes({
             const desfazivel = imp.status === 'confirmada' || imp.status === 'interrompida';
             const confirmando = aberta === imp.id;
             return (
-              <li key={imp.id} className="px-4 py-3">
+              <li key={imp.id} className="px-5 py-3">
                 {/* Uma grade por linha, com as mesmas medidas em todas: linhas e
                     datas formam coluna sem virar tabela no celular. */}
                 <div className="grid grid-cols-[auto_1fr] lg:grid-cols-[auto_1fr_6.5rem_15.5rem_6rem] items-center gap-x-3 gap-y-2">
                   <Placa tom={imp.status === 'desfeita' ? 'neutro' : 'marca'} tamanho="md">
                     <IconeArquivo className="w-5 h-5" />
                   </Placa>
-                  <p className="min-w-0 text-corpo font-medium text-texto break-all">
+                  <p className="min-w-0 text-corpo font-normal text-texto break-all">
                     {imp.arquivo_nome ?? 'Arquivo sem nome'}{' '}
                     {estado && <Badge tom={estado.tom}>{estado.rotulo}</Badge>}
                   </p>
@@ -324,12 +324,12 @@ function ConfirmarDesfazer({
       ) : plano ? (
         <>
           {nadaASair ? (
-            <p className="text-corpo font-semibold text-texto">
+            <p className="text-corpo font-medium text-texto">
               Nenhum título desta importação está como ela deixou: todos já foram pagos ou têm cobrança
               registrada. Desfazer só marca a importação como desfeita.
             </p>
           ) : (
-            <p className="text-corpo font-semibold text-risco-700">
+            <p className="text-corpo font-medium text-risco-700">
               Remove da fila <Quantia s={plano.remover} singular="título" pluralForma="títulos" />. Não há como refazer: para trazê-los de
               volta, importe o arquivo de novo.
             </p>

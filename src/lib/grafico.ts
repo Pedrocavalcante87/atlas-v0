@@ -33,10 +33,33 @@ export function posicaoX(i: number, n: number): number {
   return n <= 1 ? 50 : (i / (n - 1)) * 100;
 }
 
-/** Traço da linha num quadro de 100 por 100, com o zero embaixo. */
+/**
+ * Traço da linha num quadro de 100 por 100, com o zero embaixo.
+ *
+ * Curva monótona (Fritsch-Carlson): passa por todos os valores e, entre dois
+ * dias, nunca sobe acima do maior nem desce abaixo do menor. Uma curva comum
+ * passaria do ponto e desenharia um saldo que a carteira não teve.
+ */
 export function tracoDaLinha(valores: number[], topo: number): string {
-  return valores
-    .map((v, i) => `${i === 0 ? 'M' : 'L'}${posicaoX(i, valores.length).toFixed(3)} ${(100 - (v / topo) * 100).toFixed(3)}`)
+  const n = valores.length;
+  const x = valores.map((_, i) => posicaoX(i, n));
+  const y = valores.map((v) => 100 - (v / topo) * 100);
+  const passo = n > 1 ? x[1] - x[0] : 0;
+  const d = y.slice(1).map((v, i) => (v - y[i]) / passo);
+  const inclinacao = y.map((_, i) => {
+    const antes = d[i - 1] ?? d[i] ?? 0;
+    const depois = d[i] ?? antes;
+    // Virada ou trecho parado: a curva passa na horizontal. Fora disso, a média
+    // harmônica, que nunca passa do triplo da menor das duas.
+    return antes * depois <= 0 ? 0 : (2 * antes * depois) / (antes + depois);
+  });
+  const p = (px: number, py: number) => `${px.toFixed(3)} ${py.toFixed(3)}`;
+  return y
+    .map((v, i) =>
+      i === 0
+        ? `M${p(x[0], v)}`
+        : `C${p(x[i - 1] + passo / 3, y[i - 1] + (inclinacao[i - 1] * passo) / 3)} ${p(x[i] - passo / 3, v - (inclinacao[i] * passo) / 3)} ${p(x[i], v)}`,
+    )
     .join(' ');
 }
 

@@ -14,8 +14,8 @@ import { formatarMoeda } from '@/lib/format';
 //
 // `zerado` apaga o número, para "R$ 0,00" não pesar como um valor.
 //
-// Sob o cursor ele sobe 2px e a placa acende. É só resposta: o cartão informa,
-// não leva a lugar nenhum, e por isso não ganha ponteiro nem contorno de botão.
+// Sob o cursor ele sobe 2px e a placa acende. Só o cartão com `acao` é
+// clicável, e a seta no canto é o que diz isso; os outros apenas informam.
 // ---------------------------------------------------------------------------
 
 export type TomKpi = TomPlaca;
@@ -33,8 +33,12 @@ interface Props {
   zerado?: boolean;
   /** Três por linha no celular: o ícone sobe para cima do rótulo, que não cabe ao lado. */
   estreito?: boolean;
+  /** O ícone fica sempre acima do rótulo: abre espaço para a seta de `acao` no canto. */
+  emPe?: boolean;
   /** Ícone de 16px do conjunto do sistema, ao lado do rótulo. */
   icone?: ReactNode;
+  /** O que o cartão abre (ver RecorteDaFila::AbrirNaLista). Sem isto, só informa. */
+  acao?: ReactNode;
   /** Classes de grade de quem posiciona o cartão (ex.: ocupar duas colunas no celular). */
   className?: string;
 }
@@ -47,27 +51,29 @@ export default function KpiCard({
   tom = 'neutro',
   zerado = false,
   estreito = false,
+  emPe = false,
   icone,
+  acao,
   className = '',
 }: Props) {
   const texto = typeof valor === 'string' ? valor : moeda ? formatarMoeda(valor) : valor.toLocaleString('pt-BR');
   return (
     <div
-      className={`group bg-superficie border border-borda rounded-lg shadow-painel py-4 min-w-0
+      className={`group relative bg-superficie border border-borda rounded-lg shadow-painel py-5 min-w-0
                   transition-[transform,box-shadow,border-color] duration-220 ease-out
                   motion-safe:hover:-translate-y-0.5 hover:shadow-elevada hover:border-borda-forte
-                  ${estreito ? 'px-3 sm:px-4' : 'px-4'} ${className}`}
+                  ${estreito ? 'px-3.5 sm:px-5' : 'px-5'} ${className}`}
     >
       <p
-        className={`flex gap-2.5 text-corpo font-medium text-texto-suave [overflow-wrap:anywhere] ${
-          estreito ? 'flex-col sm:flex-row sm:items-center' : 'items-center'
+        className={`flex gap-2.5 text-corpo font-normal text-texto-suave [overflow-wrap:anywhere] ${
+          emPe ? 'flex-col' : estreito ? 'flex-col sm:flex-row sm:items-center' : 'items-center'
         }`}
       >
         {icone && <Placa tom={tom}>{icone}</Placa>}
         {rotulo}
       </p>
       <div
-        className={`cabe mt-3 text-cifra font-bold ${zerado ? 'text-texto-suave' : 'text-texto'}`}
+        className={`cabe ${emPe ? 'mt-1' : 'mt-4'} text-cifra font-medium ${zerado ? 'text-texto-suave' : 'text-texto'}`}
         style={{ '--n': texto.length } as CSSProperties}
       >
         <p>
@@ -75,6 +81,7 @@ export default function KpiCard({
         </p>
       </div>
       {nota && <p className="mt-1 text-legenda text-texto-suave numero">{nota}</p>}
+      {acao}
     </div>
   );
 }

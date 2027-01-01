@@ -139,11 +139,11 @@ export default function LoginPage() {
           <span className="grid place-items-center w-10 h-10 rounded-full bg-white/8 ring-1 ring-white/15">
             <SimboloAtlas className="w-5 h-5" />
           </span>
-          <span className="font-semibold text-titulo tracking-[-0.025em]">Atlas</span>
+          <span className="font-medium text-titulo tracking-[-0.025em]">Atlas</span>
         </div>
 
         <div className="relative mt-8 lg:mt-auto lg:mb-auto max-w-sm motion-safe:animate-surgir [animation-delay:60ms]">
-          <p className="text-titulo sm:text-abertura font-semibold text-balance">
+          <p className="text-titulo sm:text-abertura font-medium text-balance">
             Gestão inteligente para empresas modernas.
           </p>
           <ul className="mt-6 lg:mt-10 flex flex-wrap gap-x-6 gap-y-3 lg:flex-col">
@@ -174,14 +174,14 @@ export default function LoginPage() {
             <SimboloAtlas className="w-6 h-6" />
           </span>
 
-          <h1 className="lg:mt-6 text-abertura font-semibold text-texto">Entrar no painel</h1>
+          <h1 className="lg:mt-6 text-abertura font-medium text-texto">Entrar no painel</h1>
           <p className="mt-2 text-subtitulo text-texto-suave">
             Use as credenciais de acesso da sua empresa.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-8 space-y-5">
             <div>
-              <label htmlFor="email" className="block text-corpo font-medium text-texto mb-2">
+              <label htmlFor="email" className="block text-corpo font-normal text-texto mb-2">
                 E-mail
               </label>
               <div className="relative group">
@@ -206,7 +206,7 @@ export default function LoginPage() {
 
             <div>
               <div className="flex items-baseline justify-between mb-2">
-                <label htmlFor="senha" className="block text-corpo font-medium text-texto">
+                <label htmlFor="senha" className="block text-corpo font-normal text-texto">
                   Senha
                 </label>
                 <button
@@ -214,7 +214,7 @@ export default function LoginPage() {
                   onClick={() => setAjudaSenha((v) => !v)}
                   aria-expanded={ajudaSenha}
                   aria-controls="ajuda-senha"
-                  className="text-corpo font-medium text-marca-700 rounded-xs underline-offset-4
+                  className="text-corpo font-normal text-marca-700 rounded-xs underline-offset-4
                              transition-colors duration-150 hover:text-marca-900 hover:underline cursor-pointer"
                 >
                   Esqueceu sua senha?

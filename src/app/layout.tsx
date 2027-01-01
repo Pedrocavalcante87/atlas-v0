@@ -37,7 +37,7 @@ export default function RootLayout({
           href="#conteudo"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-60
                      focus:px-3 focus:py-2 focus:rounded-md focus:bg-superficie focus:text-texto
-                     focus:text-corpo focus:font-medium focus:shadow-flutuante"
+                     focus:text-corpo focus:font-normal focus:shadow-flutuante"
         >
           Pular para o conteúdo
         </a>

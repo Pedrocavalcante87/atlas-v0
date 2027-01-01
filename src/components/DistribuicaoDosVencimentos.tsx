@@ -1,5 +1,6 @@
 import type { Carteira, FaixaDeVencimento } from '@/lib/carteira';
 import { plural } from '@/lib/format';
+import { AnimatedCurrency } from './ui/AnimatedNumber';
 import GraficoDeColunas from './graficos/GraficoDeColunas';
 import Vazio from './graficos/Vazio';
 
@@ -27,11 +28,15 @@ export default function DistribuicaoDosVencimentos({ porVencimento }: { porVenci
   if (porVencimento.every((p) => p.quantidade === 0)) {
     return <Vazio titulo="Nada em aberto">Os títulos não pagos aparecem aqui, separados pelo vencimento.</Vazio>;
   }
+  // Centavos inteiros: o total precisa ser o mesmo do indicador "Em aberto".
+  const total = porVencimento.reduce((s, p) => s + Math.round(p.valor * 100), 0) / 100;
+  const titulos = porVencimento.reduce((s, p) => s + p.quantidade, 0);
   return (
     <div className="flex-1 flex flex-col">
       <GraficoDeColunas
         titulo="Em aberto por vencimento"
         unidade="moeda"
+        resumo={{ valor: <AnimatedCurrency valor={total} />, nota: `em aberto, ${plural(titulos, 'título', 'títulos')}` }}
         colunas={porVencimento.map((p) => ({
           id: p.faixa,
           ...FAIXAS[p.faixa],

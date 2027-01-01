@@ -5,7 +5,7 @@
    ---------------------------------------------------------------------------
    Linguagem: verde escuro na ESTRUTURA (barra lateral e faixa do topo),
    conteúdo claro. A presença da marca fica na casca; dentro dos painéis a
-   cor continua reservada à urgência. Separação por borda de 1px, sem sombra.
+   cor continua reservada à urgência. Cantos largos, letra leve e sombra mínima.
    (Direção aprovada em 2027-01-01; a anterior, toda clara e com raios
    curtos, foi considerada simples demais para vender.)
 
@@ -122,7 +122,7 @@
   --color-superficie:         #ffffff;
   --color-superficie-sutil:   #f9fafa;
   --color-superficie-afundada: #eef2f1;
-  --color-borda:              #e3e9e7;
+  --color-borda:              #e7edeb;
   --color-borda-forte:        #c5cdd9;
   --color-texto:              #16203a;
   --color-texto-suave:        #556174;
@@ -140,13 +140,14 @@
   --color-linha-hover:        #f5f8f7;
 
   /* --- Raios -------------------------------------------------------------
-     Por papel: sm = etiqueta, md = botão, campo e aviso, lg = painel,
-     cartão de indicador e bloco escuro. */
+     Por papel: md = campo, aviso e item de menu, lg = painel, cartão de
+     indicador e bloco escuro. Botão, etiqueta, filtro e placa de ícone são
+     redondos (`rounded-full`). */
   --radius-xs: 3px;
-  --radius-sm: 6px;
-  --radius-md: 9px;
-  --radius-lg: 14px;
-  --radius-xl: 16px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 22px;
+  --radius-xl: 24px;
 
   /* --- Elevação ----------------------------------------------------------
      Três alturas, em verde quase preto em vez de preto: sombra neutra sobre
@@ -205,22 +206,22 @@
   --text-titulo--letter-spacing: -0.015em;
 
   /* O h1 de cada tela (components/ui/CabecalhoPagina). */
-  --text-pagina: 24px;
-  --text-pagina--line-height: 30px;
+  --text-pagina: 28px;
+  --text-pagina--line-height: 36px;
   --text-pagina--letter-spacing: -0.025em;
 
   /* Valores dos indicadores. */
-  --text-cifra: 23px;
+  --text-cifra: 25px;
   --text-cifra--line-height: 30px;
   --text-cifra--letter-spacing: -0.025em;
 
   /* Um número por tela: o total a cobrar hoje, na faixa da lista do dia. */
-  --text-manchete: 36px;
-  --text-manchete--line-height: 42px;
+  --text-manchete: 38px;
+  --text-manchete--line-height: 46px;
   --text-manchete--letter-spacing: -0.03em;
-  --text-manchete-larga: 46px;
-  --text-manchete-larga--line-height: 54px;
-  --text-manchete-larga--letter-spacing: -0.03em;
+  --text-manchete-larga: 56px;
+  --text-manchete-larga--line-height: 64px;
+  --text-manchete-larga--letter-spacing: -0.04em;
 
   /* Só na tela de entrada: é a única tela sem barra e sem dado, onde o título
      é a composição inteira e não um rótulo entre números. Fora do login, o
@@ -272,7 +273,9 @@
    Base
    --------------------------------------------------------------------------- */
 body {
-  background: var(--color-fundo);
+  /* Um véu de esmeralda no alto da página, que some em 420px: o único
+     degradê do produto. Dá profundidade aos cartões brancos sem moldura. */
+  background: linear-gradient(var(--color-marca-100), transparent 420px) no-repeat var(--color-fundo);
   color: var(--color-texto);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -343,10 +346,17 @@ body {
 /* ---------------------------------------------------------------------------
    Gráficos e barras
 
+   `.regua` recorta uma barra em traços finos sem mexer na largura dela: a
+   proporção entre as partes continua exata em qualquer tela.
+
    A barra anda por `transform` dentro de um trilho que corta o excesso, e não
    por largura ou altura: muda de valor sem refazer o layout, e a ponta
    arredondada não deforma como deformaria com `scale`.
    --------------------------------------------------------------------------- */
+.regua {
+  mask-image: repeating-linear-gradient(90deg, #000 0 2.5px, transparent 2.5px 7px);
+}
+
 .barra,
 .coluna {
   transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease-out;

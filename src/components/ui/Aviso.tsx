@@ -70,7 +70,7 @@ export default function Aviso({ tom = 'neutro', titulo, children, acao, papel, c
     >
       <Icone className={`w-4 h-4 mt-0.5 shrink-0 ${t.icone}`} />
       <div className="min-w-0 flex-1">
-        {titulo && <p className={`text-corpo font-semibold ${t.titulo}`}>{titulo}</p>}
+        {titulo && <p className={`text-corpo font-medium ${t.titulo}`}>{titulo}</p>}
         {children && (
           <div className={`text-corpo ${t.texto} ${titulo ? 'mt-0.5' : ''}`}>{children}</div>
         )}

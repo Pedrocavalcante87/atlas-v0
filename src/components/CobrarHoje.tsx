@@ -3,6 +3,7 @@ import { formatarMoeda, plural } from '@/lib/format';
 import { percentual } from '@/lib/contagem';
 import type { ResumoDoDia } from '@/lib/resumo-do-dia';
 import { AnimatedCurrency, AnimatedNumber, AnimatedPercent } from './ui/AnimatedNumber';
+import DivisaoPorPrazo, { type ParteDoDia } from './DivisaoPorPrazo';
 import { estiloBotao } from './ui/Botao';
 import { IconeSeta } from './ui/Icone';
 
@@ -14,8 +15,7 @@ import { IconeSeta } from './ui/Icone';
 // tinha meta do dia e variação contra ontem; o Atlas não guarda nenhum dos
 // dois, e um número decorativo num produto financeiro é um número falso.
 //
-// A barra divide em REAIS, não em quantidade de títulos: um título de R$ 7.600
-// pesa mais do que cinco de R$ 100. As partes somam o total acima dela
+// As partes da divisão por prazo somam o total acima delas
 // (lib/resumo-do-dia.ts).
 // ---------------------------------------------------------------------------
 
@@ -29,21 +29,21 @@ interface Props {
 
 export default function CobrarHoje({ resumo, contatadosHoje }: Props) {
   const { naFila } = resumo;
-  const partes = [
-    { rotulo: 'Mais de 7 dias', valor: resumo.atrasoLongo.valor, cor: 'bg-risco-500' },
-    { rotulo: '1 a 7 dias', valor: resumo.atrasoLeve.valor, cor: 'bg-atencao-500' },
-    { rotulo: 'Vencem hoje', valor: resumo.vencemHoje.valor, cor: 'bg-atencao-300' },
-    { rotulo: 'A vencer', valor: resumo.aVencer.valor, cor: 'bg-breve-500' },
+  const partes: ParteDoDia[] = [
+    { filtro: 'atraso-longo', rotulo: 'Mais de 7 dias', valor: resumo.atrasoLongo.valor, cor: 'bg-risco-500' },
+    { filtro: 'atraso-leve', rotulo: '1 a 7 dias', valor: resumo.atrasoLeve.valor, cor: 'bg-atencao-500' },
+    { filtro: 'hoje', rotulo: 'Vencem hoje', valor: resumo.vencemHoje.valor, cor: 'bg-atencao-300' },
+    { filtro: 'a-vencer', rotulo: 'A vencer', valor: resumo.aVencer.valor, cor: 'bg-breve-500' },
   ];
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
       <section
         aria-labelledby="cobrar-titulo"
-        className="bg-superficie border border-borda rounded-lg shadow-painel p-5 sm:p-7"
+        className="bg-superficie border border-borda rounded-lg shadow-painel p-5 sm:p-8"
       >
         <div className="flex items-start justify-between gap-4">
-          <h2 id="cobrar-titulo" className="text-destaque font-medium text-texto-suave">
+          <h2 id="cobrar-titulo" className="text-destaque font-normal text-texto-suave">
             A cobrar hoje
           </h2>
           <a href="#fila" className={`${estiloBotao('primario', 'sm')} max-sm:hidden group`}>
@@ -52,7 +52,7 @@ export default function CobrarHoje({ resumo, contatadosHoje }: Props) {
           </a>
         </div>
         <div
-          className="cabe mt-1 text-manchete sm:text-manchete-larga font-bold text-texto"
+          className="cabe mt-1 text-manchete sm:text-manchete-larga font-medium text-texto"
           style={{ '--n': formatarMoeda(naFila.valor).length } as CSSProperties}
         >
           <p>
@@ -64,34 +64,7 @@ export default function CobrarHoje({ resumo, contatadosHoje }: Props) {
           <AnimatedNumber valor={naFila.clientes} /> {naFila.clientes === 1 ? 'cliente' : 'clientes'}
         </p>
 
-        {/* Enfeite para quem enxerga: a lista logo abaixo diz os mesmos valores. */}
-        <div aria-hidden className="desenhar mt-6 flex gap-0.5 h-3">
-          {partes
-            .filter((p) => p.valor > 0)
-            .map((p) => (
-              <span
-                key={p.rotulo}
-                className={`${p.cor} min-w-1.5 first:rounded-l-full last:rounded-r-full`}
-                style={{ flex: `${p.valor} 1 0` }}
-              />
-            ))}
-        </div>
-
-        <dl className="mt-4 grid grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-3">
-          {partes.map((p) => (
-            <div key={p.rotulo} className="min-w-0">
-              <dt className="flex items-center gap-2 text-legenda text-texto-suave">
-                <span aria-hidden className={`w-2 h-2 shrink-0 rounded-full ${p.cor}`} />
-                {p.rotulo}
-              </dt>
-              <dd
-                className={`mt-0.5 text-corpo sm:text-destaque font-semibold ${p.valor > 0 ? 'text-texto' : 'text-texto-suave'}`}
-              >
-                <AnimatedCurrency valor={p.valor} />
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <DivisaoPorPrazo partes={partes} />
       </section>
 
       <ProgressoDoDia contatados={contatadosHoje} clientes={naFila.clientes} />
@@ -114,12 +87,12 @@ function ProgressoDoDia({ contatados, clientes }: { contatados: number; clientes
     <section
       aria-labelledby="progresso-titulo"
       data-escuro
-      className="bg-faixa text-white rounded-lg shadow-painel p-5 sm:p-7 flex flex-col"
+      className="bg-faixa text-white rounded-lg shadow-painel p-5 sm:p-8 flex flex-col"
     >
-      <h2 id="progresso-titulo" className="text-destaque font-medium text-casca-texto">
+      <h2 id="progresso-titulo" className="text-destaque font-normal text-casca-texto">
         Progresso de hoje
       </h2>
-      <p className="mt-1 text-manchete font-bold">
+      <p className="mt-1 text-manchete font-medium">
         <AnimatedPercent valor={percentual(contatados, clientes)} />
       </p>
       <p className="text-corpo text-marca-100">
@@ -128,11 +101,11 @@ function ProgressoDoDia({ contatados, clientes }: { contatados: number; clientes
 
       <div className="mt-6 lg:mt-auto lg:pt-6">
         {emTracos ? (
-          <div aria-hidden className="flex gap-1 h-8">
+          <div aria-hidden className="flex gap-1 h-12">
             {Array.from({ length: clientes }, (_, i) => (
-              <span key={i} className="flex-1 rounded-xs overflow-hidden bg-faixa-trilho">
+              <span key={i} className="flex-1 rounded-full overflow-hidden bg-faixa-trilho">
                 <span
-                  className="coluna block h-full rounded-xs bg-marca-300"
+                  className="coluna block h-full rounded-full bg-marca-300"
                   style={{
                     transform: i < contatados ? 'none' : 'translateY(100%)',
                     animationDelay: `${Math.round((i / clientes) * 250)}ms`,

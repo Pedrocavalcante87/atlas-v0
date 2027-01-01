@@ -214,7 +214,7 @@ novo.
 | Banco | Supabase (Postgres gerenciado) | `@supabase/supabase-js` ^2.110.9 |
 | Parse de CSV | PapaParse | ^5.5.4 |
 | Lint | ESLint | ^9, `eslint-config-next` |
-| Testes | Vitest | ^4 — 622 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
+| Testes | Vitest | ^4 — 630 casos em `lib/`; rotas, Server Actions e componentes sem cobertura |
 
 ### ⚠️ Next.js 16 tem breaking changes reais neste projeto — não confie no seu treino
 
@@ -234,10 +234,10 @@ npm run dev     # servidor de desenvolvimento (localhost:3000)
 npm run build   # build de produção
 npm run start   # serve o build de produção
 npm run lint    # ESLint
-npm run test    # vitest — 622 casos, todos em src/lib/
+npm run test    # vitest — 630 casos, todos em src/lib/
 ```
 
-**O que tem cobertura** (`src/lib/*.test.ts`, 622 casos): `prioridade.ts` (score, categorização,
+**O que tem cobertura** (`src/lib/*.test.ts`, 630 casos): `prioridade.ts` (score, categorização,
 reentrada), `csv-import.ts` (parsing, validação, planejamento do lote, deduplicação),
 `arquivo-csv.ts` + `leitura-planilha.ts` (63 planilhas bagunçadas em `leitura-planilha.casos.ts`:
 nenhuma lida errado sem aviso), `situacao.ts` (pago, cancelado, parcial, texto desconhecido),
@@ -257,7 +257,7 @@ lê a resposta de uma rota: sessão expirada, queda de rede, corpo que não é J
 `carteira.ts` (em aberto por vencimento e por cliente, com as partes somando o total),
 `evolucao-da-carteira.ts` (saldo por dia, desde quando dá para provar, último dia igual ao indicador),
 `cobrancas-por-dia.ts` (clientes cobrados por dia, da trilha), `contagem.ts` (o número animado termina
-no valor exato) e `grafico.ts` (eixo e posições).
+no valor exato) , `grafico.ts` (eixo, posições e a curva que não inventa saldo) e `filtro-da-fila.ts` (os recortes da lista).
 
 `ensaio.ts` (planilha lida e priorizada sem banco, resumo sem dado de cliente).
 
@@ -289,6 +289,7 @@ src/
 │   │                   #   Botao (+ estiloBotao), BotaoIcone, Icone
 │   │                   #   AnimatedNumber/AnimatedCurrency/AnimatedPercent, Seletor, Barra
 │   ├── CobrarHoje.tsx    # a abertura: quanto cobrar hoje e progresso do dia
+│   ├── DivisaoPorPrazo.tsx, RecorteDaFila.tsx # o total por prazo e o filtro que ele aciona
 │   ├── graficos/         # linhas e colunas em SVG/HTML, dica, estado vazio (sem biblioteca)
 │   ├── FilaCobranca.tsx  # a fila do dia como tabela, com filtro e busca por cliente
 │   ├── EvolucaoDaCarteira.tsx, DistribuicaoDosVencimentos.tsx, GraficoRecuperado.tsx # gráficos da home
@@ -314,6 +315,7 @@ src/
 │   ├── carteira.ts     # domínio puro: tudo o que está em aberto, por vencimento e por cliente
 │   ├── evolucao-da-carteira.ts # domínio puro: saldo por dia, só nos dias que dá para provar
 │   ├── cobrancas-por-dia.ts # domínio puro: clientes cobrados por dia, da trilha
+│   ├── filtro-da-fila.ts # domínio puro: quem aparece em cada recorte da lista
 │   ├── contagem.ts, grafico.ts # exibição pura: quadros do número animado, geometria dos gráficos
 │   ├── importacao.ts   # gravação do lote (conflito/conciliação) — I/O injetado, sem importar supabase
 │   ├── lote-importacao.ts # domínio puro do lote: id, prazo da prévia, por que não dá para confirmar
@@ -395,11 +397,15 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
 - **Verde é a marca E significa "pago" — não é colisão.** O Atlas existe para recuperar dinheiro,
   então marca e sucesso são a mesma ideia; o contexto desambigua (badge verde = pago, botão verde
   = ação primária). Não crie um segundo verde para "resolver" isso.
-- **Forma: painel branco com raio de 14px (`rounded-lg`), borda de 1px e sombra leve
-  (`shadow-painel`); botão e campo com 9px (`rounded-md`).** Três alturas: `painel` (parado),
-  `elevada` (indicador sob o cursor) e `flutuante` (aviso, dica de gráfico). A sombra entrou na
-  terceira rodada do visual (2027-01-01), pedida pelo usuário; antes só o que flutuava tinha. Ela não
-  substitui a borda, e não se inventa uma quarta.
+- **Forma: painel branco com raio de 22px (`rounded-lg`), borda de 1px quase invisível e sombra leve
+  (`shadow-painel`); campo e item de menu com 12px (`rounded-md`); botão, etiqueta, filtro e placa de
+  ícone redondos (`rounded-full`).** Três alturas: `painel` (parado), `elevada` (indicador sob o cursor)
+  e `flutuante` (aviso). Não se inventa uma quarta.
+- **Peso de letra: `font-medium` é o mais forte, `font-normal` é o resto.** Hierarquia vem de tamanho e
+  espaço. `font-semibold` e `font-bold` saíram em 2027-01-01, na rodada de refino que o usuário pediu
+  citando a Clerio (minimalismo, transições suaves, muita interação). Ela é inspiração, não modelo.
+- **Um degradê só no produto**: o véu de esmeralda no alto da página (`body`, `globals.css`).
+  `texto-fraco` não passa no contraste sobre ele (4,15:1); ali use `texto-suave` (5,20:1).
   **Exceção única: o cartão do login** (`rounded-cartao` + `shadow-cartao`, pedido em 2026-12-15),
   que está sozinho na tela, sem dado ao lado. Não reaproveite esses dois tokens dentro do painel.
 - **A casca é verde-escura** (`casca`): barra lateral a partir de `lg`, barra no topo abaixo disso.
@@ -407,8 +413,14 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   Bloco escuro leva `data-escuro`, que clareia o contorno de foco.
 - **Card de indicador é branco, com a cor só na placa do ícone e o valor em destaque.** Zero apaga o
   número (`zerado`); apuração que falhou é "—". Na segunda rodada (2027-01-01) o cartão inteiro era
-  tingido; o usuário pediu em seguida que a cor indicasse o estado sem dominar. O card informa e não
-  leva a lugar nenhum: sobe 2px sob o cursor, sem ponteiro nem cara de botão.
+  tingido; o usuário pediu em seguida que a cor indicasse o estado sem dominar. Só é clicável o card com
+  `acao` (`AbrirNaLista`), e a seta no canto é o que diz isso; os outros só informam.
+- **Valor do dia leva à lista** (`components/RecorteDaFila.tsx`): clicar numa parte do total ou em
+  Vencidos, Vencem hoje e A vencer filtra a fila e rola até ela. O cliente entra num recorte se tem
+  ALGUM título nele (`lib/filtro-da-fila.ts`), então as contagens podem somar mais que "Todos"; antes
+  valia só o título mais atrasado, e um indicador com valor podia abrir uma lista vazia.
+- **O número acima do gráfico segue o cursor** (`graficos/Manchete.tsx`), e a dica só diz qual ponto é.
+  A linha é curva monótona: entre dois dias ela nunca passa dos valores deles, com teste.
 - **Número animado é `AnimatedCurrency`/`AnimatedNumber`, e o valor verdadeiro está sempre no DOM.** O
   contador é uma camada `aria-hidden` por cima do texto que o servidor escreveu; o fim da animação é
   tirar a camada, não escrever o último quadro. Não conta com movimento reduzido, fora da tela, com a
@@ -443,9 +455,9 @@ paginação. Os dois juntos são o padrão real do projeto — não introduza re
   largura de dígito fixa a coluna de valores muda de largura a cada render e fica impossível
   comparar de relance, que é a tarefa do usuário na lista do dia.
 - **Botão e etiqueta vêm de `components/ui/`**, com variante por PAPEL (`primario`, `secundario`,
-  `sutil`, `perigo`), não por cor. Só um `primario` por bloco; na fila, um
-  por cliente ("Cobrar"), que vira `secundario` ("Reenviar") depois do contato do dia: o que sobra em
-  verde cheio é o que falta fazer. `Link` do Next com cara de botão usa
+  `sutil`, `perigo`), não por cor. Só um `primario` por bloco. Na fila, "Cobrar" é
+  `primario` no próximo cliente a cobrar, `suave` nos outros que faltam (enche sob o cursor) e
+  `secundario` ("Reenviar") em quem já foi contatado hoje. `Link` do Next com cara de botão usa
   `estiloBotao(variante, tamanho)` — não copie a lista de classes. Botão que espera o servidor usa
   `carregando`, não esmaece.
 - **Toda tela depois do login é `Pagina` + `CabecalhoPagina`** (o único `h1`), com `Painel` para

@@ -29,8 +29,22 @@ it('contagem só tem marca inteira, sem repetir', () => {
 });
 
 it('traço vai da esquerda à direita com o zero embaixo', () => {
-  expect(tracoDaLinha([0, 50, 100], 100)).toBe('M0.000 100.000 L50.000 50.000 L100.000 0.000');
+  const fins = tracoDaLinha([0, 50, 100], 100).split(/[MC]/).slice(1).map((t) => t.trim().split(' ').slice(-2).map(Number));
+  expect(fins).toEqual([[0, 100], [50, 50], [100, 0]]);
   expect(posicaoX(0, 1)).toBe(50);
+});
+
+it('a curva nunca desenha um saldo fora do intervalo entre dois dias', () => {
+  const valores = [40, 40, 90, 10, 12, 100, 100, 0, 3];
+  const alturas = tracoDaLinha(valores, 100).split(/[MC]/).slice(1).map((t) => t.trim().split(' ').map(Number));
+  for (let i = 1; i < valores.length; i++) {
+    const [, c1, , c2] = alturas[i].map((v) => 100 - v);
+    const [menor, maior] = [Math.min(valores[i - 1], valores[i]), Math.max(valores[i - 1], valores[i])];
+    for (const c of [c1, c2]) {
+      expect(c).toBeGreaterThanOrEqual(menor - 0.01);
+      expect(c).toBeLessThanOrEqual(maior + 0.01);
+    }
+  }
 });
 
 it('acha o ponto mais perto do cursor, sem sair da série', () => {

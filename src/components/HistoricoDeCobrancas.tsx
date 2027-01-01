@@ -3,6 +3,7 @@ import { lerPaginado } from '@/lib/supabase-io';
 import { dataLocalISO, formatarDataCurta } from '@/lib/format';
 import { inicioDoDia, somarDias } from '@/lib/fuso';
 import { cobrancasPorDia, JANELA_COBRANCAS_DIAS, type EnvioRegistrado } from '@/lib/cobrancas-por-dia';
+import { AnimatedNumber } from './ui/AnimatedNumber';
 import GraficoDeColunas from './graficos/GraficoDeColunas';
 import Vazio, { FalhaDoGrafico } from './graficos/Vazio';
 
@@ -34,10 +35,20 @@ export default async function HistoricoDeCobrancas({ agora }: { agora: Date }) {
       </Vazio>
     );
   }
+  const deHoje = dias[dias.length - 1].clientes;
+  const ativos = dias.filter((d) => d.clientes > 0).length;
   return (
     <GraficoDeColunas
       titulo="Clientes cobrados por dia"
       unidade="clientes"
+      resumo={{
+        valor: (
+          <>
+            <AnimatedNumber valor={deHoje} /> {deHoje === 1 ? 'cliente' : 'clientes'} hoje
+          </>
+        ),
+        nota: `houve cobrança em ${ativos} dos últimos ${JANELA_COBRANCAS_DIAS} dias`,
+      }}
       colunas={dias.map((d) => ({ id: d.dia, nome: formatarDataCurta(d.dia), valor: d.clientes, cor: 'bg-marca-500' }))}
       pontas={[formatarDataCurta(dias[0].dia), 'hoje']}
     />

@@ -52,7 +52,7 @@ interface Props {
 export default function Badge({ tom = 'neutro', children, className = '' }: Props) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-sm px-2 py-1 text-micro font-semibold leading-none whitespace-nowrap ${TONS[tom]} ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-micro font-medium leading-none whitespace-nowrap ${TONS[tom]} ${className}`}
     >
       {children}
     </span>

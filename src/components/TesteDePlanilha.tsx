@@ -108,7 +108,7 @@ export default function TesteDePlanilha() {
             }}
           />
           <IconeImportar className="w-6 h-6 mx-auto text-texto-suave" />
-          <p className="mt-2 text-base font-medium text-texto">
+          <p className="mt-2 text-base font-normal text-texto">
             {arrastando ? 'Solte o arquivo aqui' : 'Escolha a sua planilha de contas a receber'}
           </p>
           <p className="mt-0.5 text-legenda text-texto-suave">
@@ -261,7 +261,7 @@ function Resultado({
             </Botao>
           }
         >
-          <dl className="px-4 py-3 border-b border-borda text-legenda text-texto grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <dl className="px-5 py-3 border-b border-borda text-legenda text-texto grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
             <dt className="text-texto-suave">Valor</dt>
             <dd>
               coluna “{r.mapeamento.valor}”, {r.leitura.valor}
@@ -304,13 +304,13 @@ function Resultado({
       {(r.ignoradas.length > 0 || r.fora.length > 0 || r.duplicatas > 0) && (
         <Painel id="de-fora" titulo="O que ficou de fora" complemento="deveria mesmo ficar?">
           {r.duplicatas > 0 && (
-            <p className="px-4 py-2.5 border-b border-borda text-corpo text-texto">
+            <p className="px-5 py-2.5 border-b border-borda text-corpo text-texto">
               {plural(r.duplicatas, 'linha repetida', 'linhas repetidas')}, com o mesmo telefone, valor e vencimento de
               outra.
             </p>
           )}
           {r.fora.map((f) => (
-            <p key={f.motivo} className="px-4 py-2.5 border-b border-borda text-corpo text-texto break-words">
+            <p key={f.motivo} className="px-5 py-2.5 border-b border-borda text-corpo text-texto break-words">
               {f.motivo}: {plural(f.quantidade, 'título', 'títulos')}
               {f.valor > 0 && <span className="numero text-texto-suave"> · {formatarMoeda(f.valor)}</span>}
             </p>
@@ -338,7 +338,7 @@ function Resultado({
           complemento={r.fila.length > 0 ? `${plural(r.fila.length, 'cliente', 'clientes')}, do mais urgente ao menos` : undefined}
         >
           {r.fila.length === 0 && (
-            <p className="px-4 py-3 text-corpo text-texto">
+            <p className="px-5 py-3 text-corpo text-texto">
               Ninguém hoje: nenhum título lido está vencido ou vence nos próximos 3 dias.
             </p>
           )}
@@ -348,7 +348,7 @@ function Resultado({
             linha={(g) => (
               <details>
                 <summary className="cursor-pointer text-corpo text-texto">
-                  <span className="font-medium break-words">{g.cliente.nome}</span>{' '}
+                  <span className="font-normal break-words">{g.cliente.nome}</span>{' '}
                   <span className="numero whitespace-nowrap">{formatarMoeda(g.valorTotal)}</span>{' '}
                   <Badge tom={tomDoPrazo(g.diasAtrasoMax)}>{rotuloVencimento(g.diasAtrasoMax, 'curto')}</Badge>
                   <span className="block mt-1 text-legenda text-texto-suave underline">Ver a mensagem</span>
@@ -360,7 +360,7 @@ function Resultado({
             )}
           />
           {r.maisAdiante > 0 && (
-            <p className="px-4 py-2.5 border-t border-borda text-legenda text-texto-suave">
+            <p className="px-5 py-2.5 border-t border-borda text-legenda text-texto-suave">
               {plural(r.maisAdiante, 'título vence', 'títulos vencem')} mais adiante e só{' '}
               {r.maisAdiante === 1 ? 'entraria' : 'entrariam'} na lista quando faltarem 3 dias.
             </p>
@@ -391,13 +391,13 @@ function Lista<T>({
     <>
       <ul className={className}>
         {itens.slice(0, quantos).map((item) => (
-          <li key={chave(item)} className={dentroDePainel ? 'px-4 py-2.5' : undefined}>
+          <li key={chave(item)} className={dentroDePainel ? 'px-5 py-2.5' : undefined}>
             {linha(item)}
           </li>
         ))}
       </ul>
       {itens.length > quantos && (
-        <div className={dentroDePainel ? 'px-4 py-2.5 border-t border-borda' : 'mt-2'}>
+        <div className={dentroDePainel ? 'px-5 py-2.5 border-t border-borda' : 'mt-2'}>
           <Botao variante="sutil" tamanho="sm" onClick={() => setQuantos((q) => q + 100)}>
             Mostrar mais ({itens.length - quantos})
           </Botao>
@@ -431,10 +431,10 @@ function PainelDoResumo({ desfecho }: { desfecho: Parameters<typeof resumoDoEnsa
 
   return (
     <Painel id="resumo" titulo="Conte como foi" complemento="para quem enviou este teste a você">
-      <div className="px-4 py-3 space-y-3">
+      <div className="px-5 py-3 space-y-3">
         {desfecho.tipo === 'pronto' && (
           <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2 text-corpo text-texto">
-            <legend className="font-medium mb-1.5">O Atlas leu a sua planilha certo?</legend>
+            <legend className="font-normal mb-1.5">O Atlas leu a sua planilha certo?</legend>
             {(['sim', 'nao'] as const).map((v) => (
               <label key={v} className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -449,7 +449,7 @@ function PainelDoResumo({ desfecho }: { desfecho: Parameters<typeof resumoDoEnsa
             ))}
           </fieldset>
         )}
-        <label className="block text-corpo font-medium text-texto">
+        <label className="block text-corpo font-normal text-texto">
           O que veio errado ou confuso? <span className="font-normal text-texto-suave">Não escreva nomes de clientes.</span>
           <textarea
             rows={2}
@@ -458,7 +458,7 @@ function PainelDoResumo({ desfecho }: { desfecho: Parameters<typeof resumoDoEnsa
             className="mt-1.5 block w-full rounded-md border border-borda-forte bg-superficie px-2.5 py-1.5 text-corpo font-normal text-texto"
           />
         </label>
-        <label className="block text-corpo font-medium text-texto">
+        <label className="block text-corpo font-normal text-texto">
           Resumo para mandar{' '}
           <span className="font-normal text-texto-suave">
             Sem nomes, telefones nem valores de clientes. Confira antes de enviar.

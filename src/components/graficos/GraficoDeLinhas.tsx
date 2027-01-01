@@ -3,6 +3,8 @@
 import { useRef, useState } from 'react';
 import { marcasDoEixo, moedaCurta, pontoMaisPerto, posicaoX, tracoDaLinha } from '@/lib/grafico';
 import { formatarDataCurta, formatarMoeda } from '@/lib/format';
+import { AnimatedCurrency } from '../ui/AnimatedNumber';
+import Seletor from '../ui/Seletor';
 import { useRevelar } from '../ui/useRevelar';
 import Dica from './Dica';
 import { usePonteiro } from './usePonteiro';
@@ -32,10 +34,18 @@ interface Props {
   pontos: { dia: string; valores: number[] }[];
 }
 
-export default function GraficoDeLinhas({ titulo, series, pontos }: Props) {
+export default function GraficoDeLinhas({ titulo, series, pontos: todos }: Props) {
   const raiz = useRef<HTMLDivElement>(null);
   useRevelar(raiz);
   const [isolada, setIsolada] = useState<number | null>(null);
+  // Só os períodos mais curtos que a série, mais ela inteira: oferecer "30
+  // dias" a quem tem 10 prometeria um histórico que não existe.
+  const [periodo, setPeriodo] = useState('tudo');
+  const periodos = [
+    ...[7, 30].filter((d) => d < todos.length).map((d) => ({ id: String(d), rotulo: `${d} dias` })),
+    { id: 'tudo', rotulo: `${todos.length} dias` },
+  ];
+  const pontos = periodo === 'tudo' ? todos : todos.slice(-Number(periodo));
   const n = pontos.length;
   const { ativo, props } = usePonteiro(n, (f) => pontoMaisPerto(f, n));
 
@@ -45,24 +55,41 @@ export default function GraficoDeLinhas({ titulo, series, pontos }: Props) {
 
   return (
     <div ref={raiz} className="relative flex-1 flex flex-col">
-      <div role="group" aria-label="Destacar série" className="flex flex-wrap gap-x-1 gap-y-1 -ml-2">
-        {series.map((s, i) => (
-          <button
-            key={s.rotulo}
-            type="button"
-            aria-pressed={isolada === i}
-            onClick={() => setIsolada((a) => (a === i ? null : i))}
-            className={`inline-flex items-center gap-2 h-9 sm:h-7 px-2 rounded-sm text-legenda text-texto-suave cursor-pointer
-                        transition-[opacity,background-color] duration-200 hover:bg-superficie-afundada hover:text-texto
-                        ${isolada !== null && isolada !== i ? 'opacity-55' : ''}`}
-          >
-            <span aria-hidden className={`w-3.5 h-0.5 rounded-full ${TONS[s.tom].ponto}`} />
-            {s.rotulo}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-2">
+        {/* Cada série é o próprio número: segue o cursor e, clicada, isola a linha. */}
+        <div role="group" aria-label="Destacar série" className="flex flex-wrap gap-x-1 -ml-2.5 -mt-1.5">
+          {series.map((s, i) => {
+            const valor = pontos[n - 1].valores[i];
+            return (
+              <button
+                key={s.rotulo}
+                type="button"
+                aria-pressed={isolada === i}
+                aria-label={`${s.rotulo}: ${formatarMoeda(valor)}. Destacar no gráfico`}
+                onClick={() => setIsolada((a) => (a === i ? null : i))}
+                className={`px-2.5 py-1.5 rounded-md text-left cursor-pointer transition-[opacity,background-color] duration-200
+                            hover:bg-superficie-afundada ${isolada !== null && isolada !== i ? 'opacity-55' : ''}`}
+              >
+                <span className="block text-titulo font-medium text-texto">
+                  <span className={ativo !== null ? 'hidden' : undefined}>
+                    <AnimatedCurrency valor={valor} />
+                  </span>
+                  {ativo !== null && <span className="numero">{formatarMoeda(pontos[ativo].valores[i])}</span>}
+                </span>
+                <span className="flex items-center gap-2 text-legenda text-texto-suave">
+                  <span aria-hidden className={`w-3.5 h-0.5 rounded-full ${TONS[s.tom].ponto}`} />
+                  {s.rotulo}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {periodos.length > 1 && (
+          <Seletor compacto rotulo="Período" opcoes={periodos} ativa={periodo} onMudar={setPeriodo} />
+        )}
       </div>
 
-      <div className="mt-3 flex-1 flex gap-2.5">
+      <div className="mt-5 pt-2 flex-1 flex gap-2.5">
         <div aria-hidden className="relative w-16.5 shrink-0 whitespace-nowrap text-micro text-texto-suave numero">
           {marcas.map((m) => (
             <span key={m} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(m / topo) * 100}%` }}>
@@ -81,13 +108,15 @@ export default function GraficoDeLinhas({ titulo, series, pontos }: Props) {
             <span
               key={m}
               aria-hidden
-              className={`absolute inset-x-0 h-px ${m === 0 ? 'bg-borda-forte' : 'bg-borda'}`}
+              className={`absolute inset-x-0 h-px bg-borda`}
               style={{ bottom: `${(m / topo) * 100}%` }}
             />
           ))}
 
           <svg
             aria-hidden
+            // Período novo, desenho novo: a linha se refaz em vez de saltar.
+            key={periodo}
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
             className="desenhar absolute inset-0 w-full h-full overflow-visible"
@@ -135,15 +164,7 @@ export default function GraficoDeLinhas({ titulo, series, pontos }: Props) {
           ))}
 
           {ativo !== null && (
-            <Dica x={posicaoX(ativo, n)} titulo={`Fim do dia ${formatarDataCurta(pontos[ativo].dia)}`}>
-              {series.map((s, i) => (
-                <p key={s.rotulo} className="mt-0.5 flex items-center gap-2 text-legenda">
-                  <span className={`w-3 h-0.5 rounded-full ${TONS[s.tom].ponto}`} />
-                  <span className="font-semibold text-texto numero">{formatarMoeda(pontos[ativo].valores[i])}</span>
-                  <span className="text-texto-suave">{s.rotulo.toLowerCase()}</span>
-                </p>
-              ))}
-            </Dica>
+            <Dica x={posicaoX(ativo, n)}>{formatarDataCurta(pontos[ativo].dia)}</Dica>
           )}
           <span className="sr-only" role="status">
             {ativo !== null &&

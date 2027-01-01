@@ -445,7 +445,7 @@ export default function UploadPage() {
               {file ? (
                 <div className="min-w-0 max-w-full">
                   <IconeArquivo className="w-12 h-12 mx-auto text-marca-700" />
-                  <p className="mt-3 text-destaque font-semibold text-texto break-all">{file.name}</p>
+                  <p className="mt-3 text-destaque font-medium text-texto break-all">{file.name}</p>
                   <p className="mt-1 text-corpo text-texto-suave">
                     <span className="numero">{(file.size / 1024).toFixed(1)}</span> KB
                     {preview && (
@@ -455,16 +455,16 @@ export default function UploadPage() {
                       </>
                     )}
                   </p>
-                  <p className="mt-3 text-corpo font-medium text-marca-700 underline">Trocar arquivo</p>
+                  <p className="mt-3 text-corpo font-normal text-marca-700 underline">Trocar arquivo</p>
                 </div>
               ) : (
                 <div>
                   <IconeNuvem className="w-16 h-16 mx-auto text-marca-600" />
-                  <p className="mt-2 text-titulo font-semibold text-texto">
+                  <p className="mt-2 text-titulo font-medium text-texto">
                     {arrastando ? 'Solte o arquivo aqui' : 'Arraste e solte o arquivo aqui'}
                   </p>
                   <p className="mt-1 text-corpo text-texto-suave">ou clique para escolher no seu computador</p>
-                  <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-marca-100 px-3 py-1.5 text-legenda font-medium text-marca-800">
+                  <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-marca-100 px-3 py-1.5 text-legenda font-normal text-marca-800">
                     <IconeArquivo className="w-3.5 h-3.5" />
                     Arquivo .csv
                   </p>
@@ -482,12 +482,12 @@ export default function UploadPage() {
               A análise só lê o arquivo. Nada entra na fila até você confirmar na última etapa.
             </p>
 
-            <div className="flex gap-3.5 rounded-lg border border-borda bg-superficie shadow-painel px-4 py-4">
+            <div className="flex gap-3.5 rounded-lg border border-borda bg-superficie shadow-painel px-5 py-4">
               <Placa tom="marca" tamanho="md">
                 <IconeLampada className="w-5 h-5" />
               </Placa>
               <div className="min-w-0">
-                <h2 className="text-base font-semibold text-texto">Sua planilha está no Excel?</h2>
+                <h2 className="text-base font-medium text-texto">Sua planilha está no Excel?</h2>
                 <p className="mt-0.5 text-corpo text-texto-suave">
                   Use Arquivo, Salvar como, e escolha o tipo CSV. No Google Planilhas, use Arquivo, Fazer download,
                   Valores separados por vírgula.
@@ -507,11 +507,11 @@ export default function UploadPage() {
                 </Placa>
               }
             >
-              <dl className="px-4 divide-y divide-borda">
+              <dl className="px-5 divide-y divide-borda">
                 {COLUNAS_ESPERADAS.map(({ col, desc }) => (
                   <div key={col} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
                     <dt>
-                      <code className="inline-block rounded-full bg-tinta-200 px-3 py-1 text-legenda font-mono font-medium text-texto">
+                      <code className="inline-block rounded-full bg-tinta-200 px-3 py-1 text-legenda font-mono font-normal text-texto">
                         {col}
                       </code>
                     </dt>
@@ -547,7 +547,7 @@ function FolhaCsv() {
         <path d="M44 38h52M44 49h52M44 60h52M61 33v32M79 33v32" className="stroke-marca-200" strokeWidth="1.5" />
       </g>
       <rect x="14" y="48" width="58" height="26" rx="6" className="fill-marca-700" />
-      <text x="43" y="66" textAnchor="middle" className="fill-white text-base font-bold">
+      <text x="43" y="66" textAnchor="middle" className="fill-white text-base font-medium">
         CSV
       </text>
     </svg>
@@ -639,7 +639,7 @@ function Previa({
         <Painel id="ja-resolvidos" titulo="Não serão cobrados" complemento="pela situação que está na planilha">
           <ul className="divide-y divide-borda">
             {result.fora.map((f) => (
-              <li key={f.motivo} className="px-4 py-2.5 flex items-baseline justify-between gap-4 text-corpo text-texto">
+              <li key={f.motivo} className="px-5 py-2.5 flex items-baseline justify-between gap-4 text-corpo text-texto">
                 <span className="min-w-0 break-words">
                   {f.motivo} <span className="text-texto-suave">· {plural(f.quantidade, 'título', 'títulos')}</span>
                 </span>
@@ -664,7 +664,7 @@ function Previa({
           </Botao>
         }
       >
-        <div className="px-4 py-3">
+        <div className="px-5 py-3">
           <p className="text-legenda text-texto-suave mb-2">{ORIGEM_DAS_COLUNAS[result.origemMapeamento]}</p>
           <ul className="flex flex-wrap gap-1.5">
             {Object.entries(result.colunasDetectadas).map(([canonica, lida]) => (
@@ -692,11 +692,11 @@ function Previa({
             titulo="O que entra na fila"
             complemento={
               <>
-                total <span className="numero font-medium text-texto">{moeda(result.totalValor)}</span>
+                total <span className="numero font-normal text-texto">{moeda(result.totalValor)}</span>
                 {valorAutorizado > 0 && (
                   <>
                     {' '}
-                    + <span className="numero font-medium text-texto">{moeda(valorAutorizado)}</span> marcados abaixo
+                    + <span className="numero font-normal text-texto">{moeda(valorAutorizado)}</span> marcados abaixo
                   </>
                 )}
               </>
@@ -744,7 +744,7 @@ function Previa({
                       <th
                         key={c}
                         scope="col"
-                        className={`px-3 py-2 text-legenda font-medium text-texto-suave uppercase tracking-[0.04em] whitespace-nowrap ${
+                        className={`px-3 py-2 text-legenda font-normal text-texto-suave uppercase tracking-[0.04em] whitespace-nowrap ${
                           c === 'Valor' ? 'text-right' : 'text-left'
                         } ${c === 'Linha' || c === 'Telefone' || c === 'Nota' ? 'hidden sm:table-cell' : ''}`}
                       >
@@ -785,7 +785,7 @@ function Previa({
         <Painel id="maiores" titulo="Maiores valores" complemento="confira se algum está alto demais">
           <ul className="divide-y divide-borda">
             {result.maioresValores.map((l) => (
-              <li key={l.linha} className="px-4 py-2.5 flex items-baseline justify-between gap-4 text-corpo text-texto">
+              <li key={l.linha} className="px-5 py-2.5 flex items-baseline justify-between gap-4 text-corpo text-texto">
                 <span className="min-w-0 truncate">
                   <span className="numero text-texto-suave">Linha {l.linha}</span> — {l.nome}
                 </span>
@@ -808,7 +808,7 @@ function Previa({
       {temProblemas && (
         <Painel id="fora" titulo="Fora desta importação" complemento="corrija no arquivo original se quiser incluí-las">
           {result.duplicatas > 0 && (
-            <div className="px-4 py-3 flex flex-wrap items-center gap-2 border-b border-borda last:border-0">
+            <div className="px-5 py-3 flex flex-wrap items-center gap-2 border-b border-borda last:border-0">
               <Badge tom="atencao">duplicata</Badge>
               <p className="text-corpo text-texto">
                 {plural(result.duplicatas, 'título já existe', 'títulos já existem')} no sistema ou em outra linha
@@ -821,7 +821,7 @@ function Previa({
           {totalIgnoradas > 0 && (
             <ul className="divide-y divide-borda">
               {ignoradasVisiveis.map((item) => (
-                <li key={item.linha} className="px-4 py-2.5">
+                <li key={item.linha} className="px-5 py-2.5">
                   <p className="text-corpo text-texto">
                     <span className="numero text-texto-suave">Linha {item.linha}</span>
                     {item.nome ? ` — ${item.nome}` : ''}
@@ -833,7 +833,7 @@ function Previa({
             </ul>
           )}
           {totalIgnoradas > IGNORADAS_VISIVEIS && (
-            <div className="px-4 py-2.5 border-t border-borda">
+            <div className="px-5 py-2.5 border-t border-borda">
               <Botao variante="sutil" tamanho="sm" onClick={() => setTodasIgnoradas((v) => !v)}>
                 {todasIgnoradas ? 'Mostrar menos' : `Mostrar todas as ${totalIgnoradas} linhas ignoradas`}
               </Botao>
@@ -902,21 +902,21 @@ function PainelJaPagas({
         autorizadas.size > 0 ? (
           <>
             {plural(autorizadas.size, 'marcado', 'marcados')} ·{' '}
-            <span className="numero font-medium text-texto">{moeda(valorMarcado)}</span>
+            <span className="numero font-normal text-texto">{moeda(valorMarcado)}</span>
           </>
         ) : (
           'ficam de fora'
         )
       }
     >
-      <p className="px-4 py-3 text-corpo text-texto border-b border-borda">
+      <p className="px-5 py-3 text-corpo text-texto border-b border-borda">
         {linhas.length === 1 ? 'Este título é igual a um' : 'Estes títulos são iguais a outros'} que você já marcou
         como pago: mesmo cliente, valor e vencimento. Só marque se for uma cobrança nova.
       </p>
       <ul className="divide-y divide-borda">
         {visiveis.map((l) => (
           <li key={l.linha}>
-            <label className="flex items-start gap-3 px-4 py-2.5 cursor-pointer hover:bg-linha-hover">
+            <label className="flex items-start gap-3 px-5 py-2.5 cursor-pointer hover:bg-linha-hover">
               <input
                 type="checkbox"
                 className="mt-0.5 size-4 shrink-0 accent-marca-700"
@@ -948,7 +948,7 @@ function PainelJaPagas({
         ))}
       </ul>
       {linhas.length > PAGAS_VISIVEIS && (
-        <div className="px-4 py-2.5 border-t border-borda">
+        <div className="px-5 py-2.5 border-t border-borda">
           <Botao variante="sutil" tamanho="sm" onClick={() => setTodas((v) => !v)}>
             {todas ? 'Mostrar menos' : `Mostrar todos os ${linhas.length}`}
           </Botao>
@@ -1086,7 +1086,7 @@ function RelatorioFinal({ result, onNovo }: { result: ConfirmResult; onNovo: () 
         >
           <ul className="divide-y divide-borda">
             {result.errors.map((err, i) => (
-              <li key={i} className="px-4 py-2.5 text-corpo text-risco-700">
+              <li key={i} className="px-5 py-2.5 text-corpo text-risco-700">
                 {err}
               </li>
             ))}
@@ -1134,17 +1134,17 @@ function LinhaDaAnalise({
   const valor = tom === 'risco' ? 'text-risco-700' : tom === 'breve' ? 'text-texto' : 'text-texto-suave';
 
   return (
-    <div className="px-4 py-3.5">
+    <div className="px-5 py-3.5">
       <div className="flex items-start justify-between gap-4 mb-2">
         <div className="flex items-start gap-2 min-w-0">
           <span aria-hidden className={`w-2 h-2 rounded-full ${barra} shrink-0 mt-1.5`} />
           <div className="min-w-0">
-            <p className="text-corpo font-medium text-texto">{rotulo}</p>
+            <p className="text-corpo font-normal text-texto">{rotulo}</p>
             <p className="text-legenda text-texto-suave mt-0.5">{dica}</p>
           </div>
         </div>
         <div className="text-right shrink-0">
-          <p className={`text-corpo font-semibold numero ${valor}`}>{moeda(grupo.valor)}</p>
+          <p className={`text-corpo font-medium numero ${valor}`}>{moeda(grupo.valor)}</p>
           <p className="text-legenda text-texto-suave">
             {plural(grupo.count, 'título', 'títulos')} · <span className="numero">{pct}%</span>
           </p>

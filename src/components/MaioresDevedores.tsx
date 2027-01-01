@@ -12,25 +12,25 @@ export default function MaioresDevedores({ carteira }: { carteira: Carteira }) {
 
   return (
     <Painel id="maiores-devedores" titulo="Quem mais deve">
-      <ul className="px-4 pt-1 pb-4 space-y-3.5">
+      <ul className="px-5 pt-1 pb-5 space-y-4">
         {maioresDevedores.map((d, i) => (
           <li key={d.id}>
             <div className="mb-1.5 flex items-baseline justify-between gap-3">
               <Link
                 href={`/clientes/${d.id}`}
                 title={d.nome}
-                className="min-w-0 truncate text-corpo font-medium text-texto hover:text-marca-700 transition-colors"
+                className="min-w-0 truncate text-corpo font-normal text-texto hover:text-marca-700 transition-colors"
               >
                 {d.nome}
               </Link>
-              <span className="text-corpo font-semibold text-texto numero whitespace-nowrap">{formatarMoeda(d.valor)}</span>
+              <span className="text-corpo font-medium text-texto numero whitespace-nowrap">{formatarMoeda(d.valor)}</span>
             </div>
             <Barra parte={d.valor / maior} cor="bg-aberto-500" atraso={i * 50} />
           </li>
         ))}
       </ul>
       {clientes > maioresDevedores.length && (
-        <p className="px-4 pb-4 text-legenda text-texto-suave">
+        <p className="px-5 pb-5 text-legenda text-texto-suave">
           {maioresDevedores.length} de {plural(clientes, 'cliente', 'clientes')} com título em aberto
         </p>
       )}

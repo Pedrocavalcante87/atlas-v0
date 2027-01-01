@@ -6,6 +6,7 @@ import { ultimoContatoPorCliente, foiHoje, rotuloContato } from '@/lib/contato';
 import { Titulo, Cliente } from '@/types';
 import { Suspense } from 'react';
 import FilaCobranca, { type ContatoDoCliente } from '@/components/FilaCobranca';
+import { AbrirNaLista, RecorteDaFila } from '@/components/RecorteDaFila';
 import CobrarHoje from '@/components/CobrarHoje';
 import EvolucaoDaCarteira from '@/components/EvolucaoDaCarteira';
 import DistribuicaoDosVencimentos from '@/components/DistribuicaoDosVencimentos';
@@ -248,6 +249,7 @@ export default async function HomePage() {
 
   return (
     <Pagina>
+      <RecorteDaFila>
       <CabecalhoPagina
         titulo="Lista do dia"
         descricao={hoje}
@@ -285,36 +287,43 @@ export default async function HomePage() {
           className="max-sm:order-2 grid grid-cols-1 sm:grid-cols-6 xl:grid-cols-5 gap-4"
         >
           <KpiCard
+            emPe
             rotulo="Vencidos"
             valor={resumo.vencidos.valor}
             moeda
             tom="risco"
             zerado={resumo.vencidos.quantidade === 0}
+            acao={resumo.vencidos.quantidade > 0 && <AbrirNaLista filtro="vencidos" rotulo="Ver os vencidos na lista" />}
             icone={<IconeAlerta />}
             nota={plural(resumo.vencidos.quantidade, 'título em atraso', 'títulos em atraso')}
             className="max-sm:hidden sm:col-span-2 xl:col-span-1"
           />
           <KpiCard
+            emPe
             rotulo="Vencem hoje"
             valor={resumo.vencemHoje.valor}
             moeda
             tom="atencao"
             zerado={resumo.vencemHoje.quantidade === 0}
+            acao={resumo.vencemHoje.quantidade > 0 && <AbrirNaLista filtro="hoje" rotulo="Ver na lista quem vence hoje" />}
             icone={<IconePromessa />}
             nota={plural(resumo.vencemHoje.quantidade, 'título', 'títulos')}
             className="max-sm:hidden sm:col-span-2 xl:col-span-1"
           />
           <KpiCard
+            emPe
             rotulo="A vencer"
             valor={resumo.aVencer.valor}
             moeda
             tom="breve"
             zerado={resumo.aVencer.quantidade === 0}
+            acao={resumo.aVencer.quantidade > 0 && <AbrirNaLista filtro="a-vencer" rotulo="Ver na lista quem ainda vai vencer" />}
             icone={<IconeRelogio />}
             nota={`${plural(resumo.aVencer.quantidade, 'título', 'títulos')}, até 3 dias`}
             className="max-sm:hidden sm:col-span-2 xl:col-span-1"
           />
           <KpiCard
+            emPe
             rotulo="Em aberto"
             valor={resumo.emAberto.valor}
             moeda
@@ -327,6 +336,7 @@ export default async function HomePage() {
           {/* null = a apuração falhou. Mostrar "—" em vez de R$ 0,00: zero
               seria uma afirmação falsa sobre dinheiro. */}
           <KpiCard
+            emPe
             rotulo="Recuperado"
             valor={recuperado?.total ?? '—'}
             moeda
@@ -370,7 +380,7 @@ export default async function HomePage() {
         </section>
 
         {!filaVazia && (
-          <div id="fila" className="max-sm:order-1 min-w-0 scroll-mt-4 max-lg:scroll-mt-19">
+          <div id="fila" tabIndex={-1} className="outline-none max-sm:order-1 min-w-0 scroll-mt-4 max-lg:scroll-mt-19">
             <FilaCobranca grupos={fila} contatos={contatos} hoje={hojeISO} />
           </div>
         )}
@@ -385,6 +395,7 @@ export default async function HomePage() {
           <AtividadeRecente importacoes={importacoes} registros={registros} />
         </div>
       </div>
+      </RecorteDaFila>
     </Pagina>
   );
 }
@@ -416,7 +427,7 @@ function FilaVazia({ emAberto }: { emAberto: number }) {
           {semCarteira ? <IconeImportar className="w-5 h-5" /> : <IconeVerificar className="w-5 h-5" />}
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id="fila-vazia-titulo" className="text-titulo font-semibold">
+          <h2 id="fila-vazia-titulo" className="text-titulo font-medium">
             {semCarteira ? 'Nenhum título em aberto' : 'Nada para cobrar hoje'}
           </h2>
           <p className="text-corpo text-marca-100 mt-0.5 max-w-2xl">

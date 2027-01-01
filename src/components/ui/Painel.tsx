@@ -35,10 +35,10 @@ export default function Painel({ titulo, complemento, icone, acoes, grafico = fa
       className={`bg-superficie border border-borda rounded-lg shadow-painel overflow-hidden ${grafico ? 'flex flex-col' : ''} ${className}`}
     >
       {titulo && (
-        <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-4 pt-4 pb-2.5">
+        <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-5 pt-5 pb-3">
           {icone}
           <div className={icone ? 'ml-1 min-w-0 flex-1 basis-0' : 'contents'}>
-            <h2 id={idTitulo} className="text-destaque font-semibold text-texto">
+            <h2 id={idTitulo} className="text-destaque font-medium text-texto">
               {titulo}
             </h2>
             {complemento && <p className={grafico ? 'basis-full text-legenda text-texto-suave' : 'text-corpo text-texto-suave'}>{complemento}</p>}
@@ -46,7 +46,7 @@ export default function Painel({ titulo, complemento, icone, acoes, grafico = fa
           {acoes && <div className="ml-auto flex items-center gap-2">{acoes}</div>}
         </header>
       )}
-      {grafico ? <div className="flex-1 flex flex-col px-4 pt-2 pb-4">{children}</div> : children}
+      {grafico ? <div className="flex-1 flex flex-col px-5 pt-1 pb-5">{children}</div> : children}
     </section>
   );
 }

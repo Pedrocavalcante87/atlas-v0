@@ -22,7 +22,7 @@ const TONS: Record<TomAcao, string> = {
 };
 
 const BASE =
-  'inline-flex items-center justify-center rounded-md border ' +
+  'inline-flex items-center justify-center rounded-full border ' +
   'transition-[background-color,border-color,color,transform] duration-150 ease-out cursor-pointer motion-safe:active:scale-95 ' +
   'disabled:opacity-40 disabled:pointer-events-none';
 
